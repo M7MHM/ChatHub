@@ -57,7 +57,7 @@ function Bubble({
           out ? "text-tick" : "text-muted-foreground",
         )}
       >
-        <bdi dir="ltr">{time}</bdi>
+        {time}
         {out && status && (
           <Tick
             aria-label={statusLabel}
