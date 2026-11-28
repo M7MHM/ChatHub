@@ -37,6 +37,40 @@
       "read": "Read"
     }
   },
+  "nav": {
+    "label": "Main navigation",
+    "chats": "Chats",
+    "profile": "Profile",
+    "settings": "Settings"
+  },
+  "chats": {
+    "newChat": "New chat",
+    "search": "Search chats",
+    "filters": {
+      "label": "Filter chats",
+      "all": "All",
+      "unread": "Unread",
+      "groups": "Groups"
+    },
+    "typing": "typing…",
+    "you": "You",
+    "senderPrefix": "<sender>{name}</sender>:",
+    "online": "Online",
+    "muted": "Muted",
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "preview": {
+      "photo": "Photo",
+      "file": "File",
+      "voice": "Voice message",
+      "deleted": "This message was deleted",
+      "empty": "No messages yet"
+    },
+    "noResults": "No chats match “<term>{query}</term>”",
+    "emptyFilter": "Nothing here yet",
+    "emptyPane": "Pick a chat to start messaging",
+    "notFound": "This chat doesn't exist",
+    "back": "Back"
+  },
   "preview": {
     "subtitle": "Style preview (temporary)",
     "sections": {

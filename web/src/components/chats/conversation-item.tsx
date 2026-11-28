@@ -1,0 +1,114 @@
+"use client"
+
+import Link from "next/link"
+import { Ban, BellOff, FileText, Image as ImageIcon, Mic, type LucideIcon } from "lucide-react"
+import { useLocale, useTranslations } from "next-intl"
+import { UserAvatar } from "@/components/user-avatar"
+import { Badge } from "@/components/ui/badge"
+import { formatListTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import type { ConversationListItem, MessageType } from "@/types/api"
+
+const glyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: FileText, Voice: Mic }
+const mediaLabels = { Image: "photo", File: "file", Voice: "voice" } as const
+
+function Preview({ item, myId, typing }: { item: ConversationListItem; myId: string; typing: boolean }) {
+  const t = useTranslations()
+  const last = item.lastMessage
+
+  if (typing) return <p className="min-w-0 flex-1 truncate text-sm text-brand-text">{t("chats.typing")}</p>
+  if (!last) return <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
+
+  const Glyph = last.isDeleted ? Ban : glyphs[last.type]
+  const showPrefix = item.type === "Group" && last.type !== "System"
+  const text = last.isDeleted
+    ? t("chats.preview.deleted")
+    : last.type === "Image" || last.type === "File" || last.type === "Voice"
+      ? t(`chats.preview.${mediaLabels[last.type]}`)
+      : last.text
+
+  return (
+    <p className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">
+      {showPrefix && (
+        <span className="flex max-w-[45%] min-w-0 shrink-0 font-medium text-foreground/80">
+          {t.rich("chats.senderPrefix", {
+            name: last.senderId === myId ? t("chats.you") : last.senderName,
+            sender: (chunks) => <bdi className="min-w-0 truncate">{chunks}</bdi>,
+          })}
+        </span>
+      )}
+      {Glyph && <Glyph aria-hidden className="size-4 shrink-0" />}
+      <span dir="auto" className={cn("truncate", last.isDeleted && "italic")}>
+        {text}
+      </span>
+    </p>
+  )
+}
+
+export function ConversationItem({
+  item,
+  active,
+  now,
+  myId,
+  typing,
+}: {
+  item: ConversationListItem
+  active: boolean
+  now: Date
+  myId: string
+  typing: boolean
+}) {
+  const t = useTranslations()
+  const locale = useLocale()
+  const title = item.title ?? ""
+  const unread = item.unreadCount
+  const highlight = unread > 0 && !item.isMuted
+
+  return (
+    <Link
+      href={`/chats/${item.id}`}
+      aria-current={active ? "page" : undefined}
+      className="group flex items-center gap-3.5 rounded-2xl p-3 transition-colors duration-150 hover:bg-accent aria-[current=page]:bg-surface-active"
+    >
+      <UserAvatar
+        id={item.otherUser?.id ?? item.id}
+        name={title}
+        src={item.imageUrl}
+        onlineLabel={item.otherUser?.isOnline ? t("chats.online") : undefined}
+        dotClassName="ring-sidebar group-hover:ring-accent group-aria-[current=page]:ring-surface-active"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span dir="auto" className="min-w-0 truncate text-[15px] font-semibold">
+            {title}
+          </span>
+          {item.lastMessageAtUtc && (
+            <time
+              dateTime={item.lastMessageAtUtc}
+              className={cn(
+                "ms-auto shrink-0 text-xs",
+                highlight ? "font-semibold text-brand-text" : "text-muted-foreground",
+              )}
+            >
+              {formatListTime(item.lastMessageAtUtc, now, locale)}
+            </time>
+          )}
+        </div>
+        <div className="mt-0.5 flex min-h-[22px] items-center gap-2">
+          <Preview item={item} myId={myId} typing={typing} />
+          {item.isMuted && (
+            <BellOff role="img" aria-label={t("chats.muted")} className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          {unread > 0 && (
+            <>
+              <Badge aria-hidden variant={item.isMuted ? "muted" : "default"}>
+                {unread > 99 ? "99+" : unread}
+              </Badge>
+              <span className="sr-only">{t("chats.unread", { count: unread })}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </Link>
+  )
+}

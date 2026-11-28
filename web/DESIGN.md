@@ -309,7 +309,7 @@ Breakpoint: **`md` (768px)**. Below it is the mobile app; at `md` and above it i
 - **Text inputs use `text-base` (16px) on mobile** so iOS Safari doesn't zoom. Use 15px from `md`.
 - **Touch targets:** at least 40×40, and nothing important hover-only.
 
-Build mobile and desktop layouts as separate shell components (`MobileShell`, `DesktopShell`) chosen by a `useIsMobile()` hook (matchMedia on `(max-width: 767px)`). Shared pieces (bubble, conversation item, composer, forms) are the same components in both.
+One responsive shell, CSS breakpoints only; route decides list vs chat on mobile.
 
 ### Auth screens
 - **≥ 860px:** a split layout. On the left (start), the `bg-brand-art` panel `rounded-4xl m-4` with the brand, a big headline, a short copy and a tiny animated chat preview. On the right, the form card `max-w-[420px]` centered, with the language and theme buttons top-end.
@@ -322,7 +322,7 @@ Build mobile and desktop layouts as separate shell components (`MobileShell`, `D
 
 - Two locales, `en` and `ar`. Set `<html lang dir>` from the locale (`ar` → `dir="rtl"`). Radix needs `<DirectionProvider dir>`. Keep all strings in `messages/en.json` and `messages/ar.json`. No hard-coded UI text.
 - **Logical utilities only:** `ms-/me-/ps-/pe-/start-/end-/text-start/text-end/border-s/rounded-s…`. Never `ml-/mr-/pl-/pr-/left-/right-/text-left`.
-- Wrap phone numbers, usernames (`@m7moud`), emails and times in `<bdi dir="ltr">` inside Arabic text.
+- Wrap phone numbers, usernames (`@m7moud`) and emails in `<bdi dir="ltr">` inside Arabic text. Don't wrap times: `Intl.DateTimeFormat` output already orders correctly in Arabic.
 - Times and dates go through `Intl.DateTimeFormat(locale)`. Arabic uses ص/م, and digits can stay Latin (`numberingSystem: "latn"`) for consistency with the template.
 - Language and theme toggles are reachable from the auth screens, the sidebar top bar (desktop) and Settings.
 

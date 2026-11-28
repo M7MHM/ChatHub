@@ -202,3 +202,14 @@
 
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
 @keyframes blink { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+
+@theme {
+  --color-avatar-1: #7b3ff2;
+  --color-avatar-2: #0ea5e9;
+  --color-avatar-3: #f59e0b;
+  --color-avatar-4: #ec4899;
+  --color-avatar-5: #10b981;
+  --color-avatar-6: #a855f7;
+  --color-avatar-7: #22c55e;
+  --color-avatar-8: #e11d48;
+}

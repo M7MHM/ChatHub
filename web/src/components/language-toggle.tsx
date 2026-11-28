@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { localeCookie } from "@/i18n/config"
 
-export function LanguageToggle() {
+export function LanguageToggle({ className, labelClassName }: { className?: string; labelClassName?: string }) {
   const t = useTranslations("language")
   const locale = useLocale()
   const router = useRouter()
@@ -20,9 +20,9 @@ export function LanguageToggle() {
   }
 
   return (
-    <Button variant="ghost" lang={target} disabled={isPending} onClick={switchLanguage}>
+    <Button variant="ghost" lang={target} disabled={isPending} onClick={switchLanguage} className={className}>
       <Globe />
-      {t("switch")}
+      <span className={labelClassName}>{t("switch")}</span>
     </Button>
   )
 }
