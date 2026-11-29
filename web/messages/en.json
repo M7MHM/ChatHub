@@ -35,7 +35,16 @@
       "sent": "Sent",
       "delivered": "Delivered",
       "read": "Read"
-    }
+    },
+    "online": "online",
+    "lastSeenToday": "last seen today at {time}",
+    "lastSeenYesterday": "last seen yesterday at {time}",
+    "lastSeenDate": "last seen {date}",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "menu": "More options",
+    "messages": "Messages",
+    "placeholder": "Message",
+    "edited": "edited"
   },
   "nav": {
     "label": "Main navigation",

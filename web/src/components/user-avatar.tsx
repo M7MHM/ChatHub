@@ -12,11 +12,26 @@ const colors = [
   "bg-avatar-8",
 ] as const
 
-function colorFor(id: string) {
+const textColors = [
+  "text-avatar-1",
+  "text-avatar-2",
+  "text-avatar-3",
+  "text-avatar-4",
+  "text-avatar-5",
+  "text-avatar-6",
+  "text-avatar-7",
+  "text-avatar-8",
+] as const
+
+function toneOf(id: string) {
   let hash = 0
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
-  return colors[hash % colors.length]
+  return hash % colors.length
 }
+
+const colorFor = (id: string) => colors[toneOf(id)]
+
+export const avatarTextColor = (id: string) => textColors[toneOf(id)]
 
 function initialsOf(name: string) {
   return name
