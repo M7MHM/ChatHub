@@ -10,26 +10,32 @@ import { MessageList } from "@/components/chats/message-list"
 import { UserAvatar } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useConversation, type ConversationView } from "@/hooks/use-conversations"
+import { useConversationDetails, useConversations } from "@/hooks/use-conversations"
+import { useMe } from "@/hooks/use-me"
+import { useNow } from "@/hooks/use-now"
+import { ApiError } from "@/lib/api"
 import { daysBetween, formatDate, formatTime } from "@/lib/format"
 import { createLocalId } from "@/lib/local-id"
-import { currentUser } from "@/mocks/messages"
-import type { MessageResponse } from "@/types/api"
+import type { ConversationType, MessageResponse, UserSummary } from "@/types/api"
 
-function StatusLine({ view }: { view: ConversationView }) {
+interface Header {
+  type: ConversationType
+  title: string
+  imageUrl: string | null
+  otherUser: UserSummary | null
+}
+
+function StatusLine({ header, memberCount, now }: { header: Header; memberCount: number | null; now: number }) {
   const t = useTranslations()
   const locale = useLocale()
-  const { item, thread, typing, now } = view
-  if (!item) return null
 
-  if (typing) return <p className="truncate text-[13px] text-brand-text">{t("chats.typing")}</p>
-
-  if (item.type === "Group") {
-    const count = thread?.details.members.length
-    return count ? <p className="truncate text-[13px] text-muted-foreground">{t("chat.members", { count })}</p> : null
+  if (header.type === "Group") {
+    return memberCount ? (
+      <p className="truncate text-[13px] text-muted-foreground">{t("chat.members", { count: memberCount })}</p>
+    ) : null
   }
 
-  const other = item.otherUser
+  const other = header.otherUser
   if (other?.isOnline) {
     return (
       <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -38,9 +44,9 @@ function StatusLine({ view }: { view: ConversationView }) {
       </p>
     )
   }
-  if (other?.lastSeenUtc) {
+  if (other?.lastSeenUtc && now > 0) {
     const seen = new Date(other.lastSeenUtc)
-    const days = daysBetween(seen, now)
+    const days = daysBetween(seen, new Date(now))
     const label =
       days <= 0
         ? t("chat.lastSeenToday", { time: formatTime(seen, locale) })
@@ -55,20 +61,37 @@ function StatusLine({ view }: { view: ConversationView }) {
 export function ChatView() {
   const t = useTranslations()
   const { id } = useParams<{ id: string }>()
-  const view = useConversation(id)
   const backToList = useBackToList()
+  const { items } = useConversations()
+  const details = useConversationDetails(id)
+  const { data: me } = useMe()
+  const now = useNow()
   const [sent, setSent] = useState<MessageResponse[]>([])
-  const item = view?.item
-  const title = item?.title ?? ""
-  const messages = view?.thread ? [...view.thread.page.items].reverse().concat(sent) : sent
+
+  const item = items.find((entry) => entry.id === id)
+  const source = item ?? details.data
+  const header: Header | null = source
+    ? { type: source.type, title: source.title ?? "", imageUrl: source.imageUrl, otherUser: source.otherUser }
+    : null
+  const missing =
+    !item && details.error instanceof ApiError && (details.error.status === 404 || details.error.status === 403)
+  const failed = !item && details.isError && !missing
 
   function send(content: string) {
+    if (!me) return
     setSent((current) => [
       ...current,
       {
         id: createLocalId(),
         conversationId: id,
-        sender: currentUser,
+        sender: {
+          id: me.id,
+          username: me.username,
+          displayName: me.displayName,
+          avatarUrl: me.avatarUrl,
+          isOnline: true,
+          lastSeenUtc: null,
+        },
         type: "Text",
         content,
         attachment: null,
@@ -87,21 +110,22 @@ export function ChatView() {
         <Button variant="ghost" size="icon" aria-label={t("chats.back")} onClick={backToList} className="md:hidden">
           <ArrowLeft className="rtl:-scale-x-100" />
         </Button>
-        {!view ? (
+        {header ? (
           <>
-            <Skeleton className="size-[42px] shrink-0 rounded-full" />
-            <Skeleton className="h-4 w-32" />
+            <UserAvatar size="sm" id={header.otherUser?.id ?? id} name={header.title} src={header.imageUrl} />
+            <div className="min-w-0 flex-1">
+              <h1 dir="auto" className="w-fit max-w-full truncate text-base font-semibold">
+                {header.title}
+              </h1>
+              <StatusLine header={header} memberCount={details.data?.members.length ?? null} now={now} />
+            </div>
           </>
         ) : (
-          item && (
+          !missing &&
+          !failed && (
             <>
-              <UserAvatar size="sm" id={item.otherUser?.id ?? item.id} name={title} src={item.imageUrl} />
-              <div className="min-w-0 flex-1">
-                <h1 dir="auto" className="w-fit max-w-full truncate text-base font-semibold">
-                  {title}
-                </h1>
-                <StatusLine view={view} />
-              </div>
+              <Skeleton className="size-[42px] shrink-0 rounded-full" />
+              <Skeleton className="h-4 w-32" />
             </>
           )
         )}
@@ -111,18 +135,24 @@ export function ChatView() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col bg-panel bg-chat">
-        {view && !item && (
-          <p className="m-auto p-6 text-sm text-muted-foreground">{t("chats.notFound")}</p>
+        {missing && <p className="m-auto p-6 text-sm text-muted-foreground">{t("chats.notFound")}</p>}
+        {failed && (
+          <div role="alert" className="m-auto flex flex-col items-center gap-3 p-6 text-center">
+            <p className="text-sm text-muted-foreground">{t("chat.loadError")}</p>
+            <Button variant="outline" onClick={() => void details.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
         )}
-        {view && item && (
+        {header && (
           <>
             <MessageList
-              messages={messages}
-              readState={view.thread?.readState ?? []}
-              myId={currentUser.id}
-              isGroup={item.type === "Group"}
-              typing={view.typing}
-              now={view.now}
+              messages={sent}
+              readState={[]}
+              myId={me?.id ?? ""}
+              isGroup={header.type === "Group"}
+              typing={false}
+              now={new Date(now)}
             />
             <Composer onSend={send} />
           </>

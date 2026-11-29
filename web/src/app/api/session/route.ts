@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 
   const store = await cookies();
   const fresh = readFreshSession(store);
-  if (fresh) return sessionResponse(fresh);
+  if (fresh && fresh.accessToken !== request.headers.get("x-rejected-token")) return sessionResponse(fresh);
 
   const refreshToken = readRefreshToken(store);
   if (!refreshToken) {

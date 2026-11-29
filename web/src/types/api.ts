@@ -17,6 +17,25 @@ export interface UserSummary {
   lastSeenUtc: string | null;
 }
 
+export interface MeResponse {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  emailVerified: boolean;
+  emailNotificationsEnabled: boolean;
+  phoneNumber: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  isOnline: boolean;
+  lastSeenUtc: string | null;
+  showLastSeen: boolean;
+  usernameChangeAvailableAtUtc: string | null;
+  isGuest: boolean;
+  guestExpiresAtUtc: string | null;
+  createdAtUtc: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAtUtc: string;
@@ -118,9 +137,4 @@ export interface ConversationDetailsResponse {
   myRole: GroupRole;
   isMuted: boolean;
   members: ConversationMemberResponse[];
-}
-
-export interface UserTypingEvent {
-  conversationId: string;
-  userId: string;
 }

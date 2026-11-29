@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { LoaderCircle, LogOut } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -16,15 +16,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from "@/components/ui/button"
+import { useMe } from "@/hooks/use-me"
 import { authErrorKey, type AuthErrorKey } from "@/lib/auth-errors"
-import { getSession, isGuest, logout, subscribe } from "@/lib/session"
-
-const noSession = () => null
+import { logout } from "@/lib/session"
 
 export function LogoutRow() {
   const t = useTranslations()
   const router = useRouter()
-  const session = useSyncExternalStore(subscribe, getSession, noSession)
+  const { data: me } = useMe()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<AuthErrorKey | null>(null)
@@ -71,7 +70,7 @@ export function LogoutRow() {
         <AlertDialogHeader>
           <AlertDialogTitle>{t("settings.logout.title")}</AlertDialogTitle>
           <AlertDialogDescription>
-            {session && isGuest(session.user) ? t("settings.logout.guestBody") : t("settings.logout.body")}
+            {me?.isGuest ? t("settings.logout.guestBody") : t("settings.logout.body")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (

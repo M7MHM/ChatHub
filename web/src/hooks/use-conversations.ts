@@ -1,32 +1,35 @@
-import { useSyncExternalStore } from "react"
-import { getMockData, type MockData } from "@/mocks/conversations"
-import { getMockThread, type MockThread } from "@/mocks/messages"
-import type { ConversationListItem } from "@/types/api"
+import { useMemo } from "react"
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { api } from "@/lib/api"
+import type { ConversationDetailsResponse, ConversationListItem, CursorPage } from "@/types/api"
 
-const subscribe = () => () => {}
+const PAGE_SIZE = 20
 
-function useInBrowser() {
-  return useSyncExternalStore(subscribe, () => true, () => false)
+export function useConversations() {
+  const query = useInfiniteQuery({
+    queryKey: ["conversations"],
+    queryFn: ({ pageParam, signal }) =>
+      api<CursorPage<ConversationListItem>>("/api/conversations", {
+        query: { cursor: pageParam, pageSize: PAGE_SIZE },
+        signal,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last.hasMore ? last.nextCursor : null),
+  })
+
+  const items = useMemo(() => {
+    const seen = new Set<string>()
+    return (query.data?.pages ?? [])
+      .flatMap((page) => page.items)
+      .filter((item) => !seen.has(item.id) && seen.add(item.id))
+  }, [query.data])
+
+  return { ...query, items }
 }
 
-export function useConversations(): MockData | null {
-  return useInBrowser() ? getMockData() : null
-}
-
-export interface ConversationView {
-  item: ConversationListItem | null
-  thread: MockThread | null
-  typing: boolean
-  now: Date
-}
-
-export function useConversation(id: string): ConversationView | null {
-  if (!useInBrowser()) return null
-  const data = getMockData()
-  return {
-    item: data.page.items.find((entry) => entry.id === id) ?? null,
-    thread: getMockThread(id),
-    typing: data.typing.some((event) => event.conversationId === id),
-    now: data.fetchedAt,
-  }
+export function useConversationDetails(id: string) {
+  return useQuery({
+    queryKey: ["conversation", id],
+    queryFn: ({ signal }) => api<ConversationDetailsResponse>(`/api/conversations/${encodeURIComponent(id)}`, { signal }),
+  })
 }

@@ -17,8 +17,8 @@ const items = [
 export function NavLinks() {
   const t = useTranslations()
   const pathname = usePathname()
-  const data = useConversations()
-  const unread = data ? totalUnread(data.page.items) : 0
+  const { items: conversations } = useConversations()
+  const unread = totalUnread(conversations)
 
   return items.map(({ href, key, icon: Icon }) => {
     const active = pathname === href || pathname.startsWith(`${href}/`)

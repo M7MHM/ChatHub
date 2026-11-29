@@ -1,4 +1,5 @@
 import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { fileUrl } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const colors = [
@@ -60,9 +61,11 @@ export function UserAvatar({
   dotClassName?: string
   className?: string
 }) {
+  const image = fileUrl(src)
+
   return (
     <Avatar size={size} className={className}>
-      {src && <AvatarImage src={src} alt="" />}
+      {image && <AvatarImage src={image} alt="" />}
       <AvatarFallback className={cn(colorFor(id), "text-white")}>{initialsOf(name)}</AvatarFallback>
       {onlineLabel && <AvatarBadge role="img" aria-label={onlineLabel} className={dotClassName} />}
     </Avatar>

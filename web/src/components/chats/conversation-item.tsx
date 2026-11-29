@@ -50,13 +50,13 @@ export function ConversationItem({
   active,
   now,
   myId,
-  typing,
+  typing = false,
 }: {
   item: ConversationListItem
   active: boolean
   now: Date
   myId: string
-  typing: boolean
+  typing?: boolean
 }) {
   const t = useTranslations()
   const locale = useLocale()
