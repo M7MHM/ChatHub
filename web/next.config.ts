@@ -6,6 +6,7 @@ const withNextIntl = createNextIntlPlugin();
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  allowedDevOrigins: ["192.168.1.3"],
   partialPrefetching: true,
   async redirects() {
     return [{ source: "/", destination: "/chats", permanent: false }];

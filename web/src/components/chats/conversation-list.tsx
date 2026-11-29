@@ -73,7 +73,9 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
           aria-hidden
           className="pointer-events-none absolute start-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
         />
+        {/* Chrome on iOS autofill adds a __gcruniqueid attribute to this input before React hydrates. */}
         <Input
+          suppressHydrationWarning
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

@@ -47,6 +47,56 @@ export interface MemberReadState {
   lastDeliveredMessageAtUtc: string | null;
 }
 
+export type GroupRole = "Member" | "Admin" | "Owner";
+
+export interface AttachmentResponse {
+  fileId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  url: string;
+}
+
+export interface ReplyPreview {
+  messageId: string;
+  senderName: string;
+  text: string | null;
+  type: MessageType;
+  isDeleted: boolean;
+}
+
+export interface MessageResponse {
+  id: string;
+  conversationId: string;
+  sender: UserSummary;
+  type: MessageType;
+  content: string | null;
+  attachment: AttachmentResponse | null;
+  replyTo: ReplyPreview | null;
+  isEdited: boolean;
+  isDeleted: boolean;
+  createdAtUtc: string;
+  editedAtUtc: string | null;
+}
+
+export interface ConversationMemberResponse {
+  user: UserSummary;
+  role: GroupRole;
+  joinedAtUtc: string;
+}
+
+export interface ConversationDetailsResponse {
+  id: string;
+  type: ConversationType;
+  title: string | null;
+  imageUrl: string | null;
+  otherUser: UserSummary | null;
+  createdAtUtc: string;
+  myRole: GroupRole;
+  isMuted: boolean;
+  members: ConversationMemberResponse[];
+}
+
 export interface UserTypingEvent {
   conversationId: string;
   userId: string;

@@ -35,7 +35,16 @@
       "sent": "أُرسلت",
       "delivered": "وصلت",
       "read": "قُرئت"
-    }
+    },
+    "online": "متصل الآن",
+    "lastSeenToday": "آخر ظهور اليوم الساعة {time}",
+    "lastSeenYesterday": "آخر ظهور أمس الساعة {time}",
+    "lastSeenDate": "آخر ظهور {date}",
+    "members": "{count, plural, zero {لا يوجد أعضاء} one {عضو واحد} two {عضوان} few {# أعضاء} many {# عضوًا} other {# عضو}}",
+    "menu": "المزيد من الخيارات",
+    "messages": "الرسائل",
+    "placeholder": "اكتب رسالة",
+    "edited": "معدّلة"
   },
   "nav": {
     "label": "التنقل الرئيسي",
