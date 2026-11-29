@@ -34,6 +34,7 @@ export interface PendingMessage extends Outgoing {
 }
 
 const messagesKey = (conversationId: string) => ["messages", conversationId] as const
+const readStateKey = (conversationId: string) => ["read-state", conversationId] as const
 const sendKey = (conversationId: string) => ["send-message", conversationId] as const
 const endpoint = (conversationId: string, action: string) =>
   `/api/conversations/${encodeURIComponent(conversationId)}/${action}`
@@ -63,7 +64,7 @@ export function useMessages(conversationId: string) {
 
 export function useReadState(conversationId: string) {
   return useQuery({
-    queryKey: ["read-state", conversationId],
+    queryKey: readStateKey(conversationId),
     queryFn: ({ signal }) => api<MemberReadState[]>(endpoint(conversationId, "read-state"), { signal }),
     staleTime: 0,
   })
@@ -186,6 +187,39 @@ export function deleteMessage(queryClient: QueryClient, conversationId: string, 
   )
   resync(queryClient, key)
   return removed
+}
+
+function advance(state: MemberReadState, pointer: "read" | "delivered", messageId: string, at: string) {
+  const current = pointer === "read" ? state.lastReadMessageAtUtc : state.lastDeliveredMessageAtUtc
+  if (current && Date.parse(current) >= Date.parse(at)) return state
+  return pointer === "read"
+    ? { ...state, lastReadMessageId: messageId, lastReadMessageAtUtc: at }
+    : { ...state, lastDeliveredMessageId: messageId, lastDeliveredMessageAtUtc: at }
+}
+
+export function movePointer(
+  queryClient: QueryClient,
+  conversationId: string,
+  userId: string,
+  pointer: "read" | "delivered",
+  messageId: string,
+) {
+  const message = findMessage(queryClient.getQueryData<MessagePages>(messagesKey(conversationId)), messageId)
+  if (!message) return false
+
+  const key = readStateKey(conversationId)
+  const states = queryClient.getQueryData<MemberReadState[]>(key)
+  const index = states?.findIndex((state) => state.userId === userId) ?? -1
+  if (!states || index === -1) return true
+
+  const moved = advance(states[index], pointer, messageId, message.createdAtUtc)
+  if (moved === states[index]) return true
+  queryClient.setQueryData<MemberReadState[]>(
+    key,
+    states.map((state, position) => (position === index ? moved : state)),
+  )
+  resync(queryClient, key)
+  return true
 }
 
 export function whenSendsSettle(queryClient: QueryClient, conversationId: string, run: () => void) {

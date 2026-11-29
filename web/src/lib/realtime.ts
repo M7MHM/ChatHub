@@ -7,7 +7,17 @@ import {
   type IRetryPolicy,
 } from "@microsoft/signalr";
 import { getAccessToken, refreshAccessToken } from "@/lib/session";
-import type { ConversationListItem, MessageDeletedEvent, MessageResponse } from "@/types/api";
+import type {
+  ConversationListItem,
+  ConversationUpdatedEvent,
+  MessageDeletedEvent,
+  MessageResponse,
+  MessagesDeliveredEvent,
+  MessagesReadEvent,
+  PresenceChangedEvent,
+  UserSummary,
+  UserTypingEvent,
+} from "@/types/api";
 
 export type RealtimeState = "idle" | "connecting" | "connected" | "reconnecting";
 
@@ -15,7 +25,17 @@ export interface RealtimeEvents {
   MessageReceived: MessageResponse;
   MessageUpdated: MessageResponse;
   MessageDeleted: MessageDeletedEvent;
+  MessagesRead: MessagesReadEvent;
+  MessagesDelivered: MessagesDeliveredEvent;
+  UserTyping: UserTypingEvent;
+  PresenceChanged: PresenceChangedEvent;
+  ProfileUpdated: UserSummary;
   ConversationCreated: ConversationListItem;
+  ConversationUpdated: ConversationUpdatedEvent;
+}
+
+export interface RealtimeMethods {
+  Typing: [conversationId: string];
 }
 
 type EventName = keyof RealtimeEvents;
@@ -206,6 +226,14 @@ export function onRealtimeConnected(listener: ConnectedListener): () => void {
   return () => {
     connectedListeners.delete(listener);
   };
+}
+
+export function invokeRealtime<K extends keyof RealtimeMethods>(name: K, ...args: RealtimeMethods[K]): boolean {
+  if (!connection || state !== "connected") return false;
+  connection.invoke(name, ...args).catch((error: unknown) => {
+    if (debug) console.warn(`[realtime] ${name} failed.`, error);
+  });
+  return true;
 }
 
 export function onRealtimeEvent<K extends EventName>(

@@ -1,20 +1,30 @@
 import { useMemo } from "react"
-import { useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { resync } from "@/lib/query-sync"
 import type {
   ConversationDetailsResponse,
   ConversationListItem,
+  ConversationUpdatedEvent,
   CursorPage,
   LastMessagePreview,
   MessageResponse,
+  PresenceChangedEvent,
+  UserSummary,
 } from "@/types/api"
 
 const PAGE_SIZE = 20
 const PREVIEW_MAX_LENGTH = 100
 
 export const conversationsKey = ["conversations"] as const
-const detailsKey = (id: string) => ["conversation", id] as const
+const detailsRoot = ["conversation"] as const
+const detailsKey = (id: string) => [...detailsRoot, id] as const
+
+const detailsQuery = (id: string) =>
+  queryOptions({
+    queryKey: detailsKey(id),
+    queryFn: ({ signal }) => api<ConversationDetailsResponse>(`/api/conversations/${encodeURIComponent(id)}`, { signal }),
+  })
 
 type ConversationPages = InfiniteData<CursorPage<ConversationListItem>, string | null>
 
@@ -41,10 +51,7 @@ export function useConversations() {
 }
 
 export function useConversationDetails(id: string) {
-  return useQuery({
-    queryKey: detailsKey(id),
-    queryFn: ({ signal }) => api<ConversationDetailsResponse>(`/api/conversations/${encodeURIComponent(id)}`, { signal }),
-  })
+  return useQuery(detailsQuery(id))
 }
 
 function previewOf(message: MessageResponse): LastMessagePreview {
@@ -179,4 +186,107 @@ export function clearUnread(queryClient: QueryClient, conversationId: string) {
   const data = listOf(queryClient)
   if (!data || !findItem(data, conversationId)?.unreadCount) return
   replaceItem(queryClient, data, conversationId, (item) => ({ ...item, unreadCount: 0 }))
+}
+
+type UserPatch = Partial<Omit<UserSummary, "id">>
+type WithOtherUser = Pick<ConversationListItem, "type" | "title" | "imageUrl" | "otherUser">
+
+function differs(user: UserSummary, patch: UserPatch) {
+  return (Object.keys(patch) as (keyof UserPatch)[]).some((key) => user[key] !== patch[key])
+}
+
+function patchOther<T extends WithOtherUser>(conversation: T, userId: string, patch: UserPatch): T {
+  const other = conversation.otherUser
+  if (other?.id !== userId || !differs(other, patch)) return conversation
+  const otherUser = { ...other, ...patch }
+  return conversation.type === "Direct"
+    ? { ...conversation, otherUser, title: otherUser.displayName, imageUrl: otherUser.avatarUrl }
+    : { ...conversation, otherUser }
+}
+
+function patchItem(item: ConversationListItem, userId: string, patch: UserPatch) {
+  const next = patchOther(item, userId, patch)
+  const last = next.lastMessage
+  if (patch.displayName === undefined || last?.senderId !== userId || last.senderName === patch.displayName) return next
+  return { ...next, lastMessage: { ...last, senderName: patch.displayName } }
+}
+
+function patchDetails(details: ConversationDetailsResponse, userId: string, patch: UserPatch) {
+  const next = patchOther(details, userId, patch)
+  if (!details.members.some((member) => member.user.id === userId && differs(member.user, patch))) return next
+  return {
+    ...next,
+    members: next.members.map((member) =>
+      member.user.id === userId ? { ...member, user: { ...member.user, ...patch } } : member,
+    ),
+  }
+}
+
+function updateUser(queryClient: QueryClient, userId: string, patch: UserPatch) {
+  const data = listOf(queryClient)
+  if (data) {
+    let changed = false
+    const pages = data.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => {
+        const next = patchItem(item, userId, patch)
+        if (next !== item) changed = true
+        return next
+      }),
+    }))
+    if (changed) saveList(queryClient, { ...data, pages })
+  }
+
+  for (const [key, details] of queryClient.getQueriesData<ConversationDetailsResponse>({ queryKey: detailsRoot })) {
+    if (!details) continue
+    const next = patchDetails(details, userId, patch)
+    if (next === details) continue
+    queryClient.setQueryData(key, next)
+    resync(queryClient, key)
+  }
+}
+
+export function updatePresence(queryClient: QueryClient, { userId, isOnline, lastSeenUtc }: PresenceChangedEvent) {
+  updateUser(queryClient, userId, { isOnline, lastSeenUtc })
+}
+
+export function updateProfile(queryClient: QueryClient, user: UserSummary) {
+  updateUser(queryClient, user.id, {
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+  })
+}
+
+export function updateGroupInfo(queryClient: QueryClient, { conversationId, title, imageUrl }: ConversationUpdatedEvent) {
+  const changed = (current: WithOtherUser) =>
+    current.type === "Group" && (current.title !== title || current.imageUrl !== imageUrl)
+
+  const data = listOf(queryClient)
+  const item = data && findItem(data, conversationId)
+  if (data && item && changed(item)) replaceItem(queryClient, data, conversationId, (entry) => ({ ...entry, title, imageUrl }))
+
+  const key = detailsKey(conversationId)
+  const details = queryClient.getQueryData<ConversationDetailsResponse>(key)
+  if (details && changed(details)) {
+    queryClient.setQueryData(key, { ...details, title, imageUrl })
+    resync(queryClient, key)
+  }
+}
+
+export function knownMemberName(queryClient: QueryClient, conversationId: string, userId: string) {
+  const details = queryClient.getQueryData<ConversationDetailsResponse>(detailsKey(conversationId))
+  const member = details?.members.find((entry) => entry.user.id === userId)
+  if (member) return member.user.displayName
+
+  const data = listOf(queryClient)
+  const item = data && findItem(data, conversationId)
+  if (item?.otherUser?.id === userId) return item.otherUser.displayName
+  if (item?.lastMessage?.senderId === userId) return item.lastMessage.senderName
+  return null
+}
+
+export async function fetchMemberName(queryClient: QueryClient, conversationId: string, userId: string) {
+  const details = await queryClient.ensureQueryData(detailsQuery(conversationId))
+  return details.members.find((entry) => entry.user.id === userId)?.user.displayName ?? null
 }

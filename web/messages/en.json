@@ -132,6 +132,7 @@
       "groups": "Groups"
     },
     "typing": "typing…",
+    "typingName": "<sender>{name}</sender> is typing…",
     "you": "You",
     "senderPrefix": "<sender>{name}</sender>:",
     "online": "Online",

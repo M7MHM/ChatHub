@@ -5,7 +5,7 @@ import { SendHorizontal } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { Button } from "@/components/ui/button"
 
-export function Composer({ onSend }: { onSend: (text: string) => void }) {
+export function Composer({ onSend, onTyping }: { onSend: (text: string) => void; onTyping?: () => void }) {
   const t = useTranslations("chat")
   const [text, setText] = useState("")
   const field = useRef<HTMLTextAreaElement>(null)
@@ -47,7 +47,10 @@ export function Composer({ onSend }: { onSend: (text: string) => void }) {
           rows={1}
           maxLength={4000}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            if (event.target.value.trim()) onTyping?.()
+          }}
           onKeyDown={onKeyDown}
           placeholder={t("placeholder")}
           aria-label={t("placeholder")}
