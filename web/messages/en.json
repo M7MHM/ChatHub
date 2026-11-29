@@ -15,9 +15,53 @@
       "label": "Email, phone or username",
       "placeholder": "you@example.com",
       "hint": "For example <ltr>{username}</ltr> or <ltr>{phone}</ltr>"
+    },
+    "password": {
+      "label": "Password",
+      "show": "Show password",
+      "hide": "Hide password"
+    },
+    "required": {
+      "identifier": "Enter your email, phone or username.",
+      "password": "Enter your password."
+    },
+    "login": {
+      "title": "Welcome back",
+      "subtitle": "Sign in to continue to ChatHub."
+    },
+    "forgotPassword": "Forgot password?",
+    "forgotTitle": "Forgot password",
+    "noAccount": "New to ChatHub?",
+    "createAccount": "Create account",
+    "or": "or",
+    "guestHint": "Guest sessions last 24 hours.",
+    "errors": {
+      "invalidCredentials": "The email, phone, username or password is incorrect.",
+      "tooManyAttempts": "Too many attempts. Please try again later.",
+      "guestCapacity": "Too many guests are trying ChatHub right now. Try again in a little while, or create an account.",
+      "guestDisabled": "Guest mode isn't available right now.",
+      "unavailable": "Can't reach ChatHub right now. Check your connection and try again.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "placeholder": {
+      "comingSoon": "This page is coming soon.",
+      "backToLogin": "Back to sign in"
+    },
+    "art": {
+      "headline": "Conversations that keep up with you.",
+      "copy": "Direct and group chats with photos, files and voice notes, in Arabic and English.",
+      "footer": "Try it instantly as a guest",
+      "preview": {
+        "m1": "Did you get the photos from Friday?",
+        "m2": "Yes, they came out great!",
+        "m3": "Sending the rest to the group now."
+      }
     }
   },
   "settings": {
+    "sections": {
+      "account": "Account"
+    },
     "presence": {
       "label": "Show online & last seen",
       "sub": "Hiding yours also hides others' from you"
@@ -25,6 +69,15 @@
     "digests": {
       "label": "Email digests",
       "sub": "A short email when you miss messages"
+    },
+    "logout": {
+      "label": "Log out",
+      "sub": "Sign out of ChatHub on this device",
+      "title": "Log out?",
+      "body": "You'll need to sign in again to use ChatHub on this device.",
+      "guestBody": "You're using a guest session. After you log out, you can't get back to these chats.",
+      "confirm": "Log out",
+      "cancel": "Cancel"
     }
   },
   "chat": {

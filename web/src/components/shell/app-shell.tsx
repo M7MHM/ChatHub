@@ -4,11 +4,13 @@ import type { ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { NavLinks } from "@/components/shell/nav-links"
+import { useSessionGuard } from "@/hooks/use-session-guard"
 import { cn } from "@/lib/utils"
 
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations("nav")
   const inChat = usePathname().startsWith("/chats/")
+  useSessionGuard()
 
   return (
     <div className="flex h-dvh flex-col bg-background md:flex-row">
