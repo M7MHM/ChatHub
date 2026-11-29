@@ -126,6 +126,36 @@ export interface MessageDeletedEvent {
   messageId: string;
 }
 
+export interface MessagesReadEvent {
+  conversationId: string;
+  userId: string;
+  messageId: string;
+  readAtUtc: string;
+}
+
+export interface MessagesDeliveredEvent {
+  conversationId: string;
+  userId: string;
+  messageId: string;
+}
+
+export interface UserTypingEvent {
+  conversationId: string;
+  userId: string;
+}
+
+export interface PresenceChangedEvent {
+  userId: string;
+  isOnline: boolean;
+  lastSeenUtc: string | null;
+}
+
+export interface ConversationUpdatedEvent {
+  conversationId: string;
+  title: string | null;
+  imageUrl: string | null;
+}
+
 export interface ConversationMemberResponse {
   user: UserSummary;
   role: GroupRole;

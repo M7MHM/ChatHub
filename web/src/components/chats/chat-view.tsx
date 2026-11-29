@@ -9,6 +9,7 @@ import { useBackToList } from "@/components/chats/chats-section"
 import { Composer } from "@/components/chats/composer"
 import { ConnectingBar } from "@/components/connecting-bar"
 import { MessageList, MessagesSkeleton, type DisplayMessage } from "@/components/chats/message-list"
+import { TypingText } from "@/components/chats/typing-text"
 import { UserAvatar } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,6 +18,7 @@ import { useOpenChat } from "@/hooks/use-live-updates"
 import { useMe } from "@/hooks/use-me"
 import { markPointer, useMessages, useReadState, useSendMessage } from "@/hooks/use-messages"
 import { useNow } from "@/hooks/use-now"
+import { useTypingSignal, useTypists, type Typist } from "@/hooks/use-typing"
 import { ApiError } from "@/lib/api"
 import { sendErrorKey } from "@/lib/chat-errors"
 import { daysBetween, formatDate, formatTime } from "@/lib/format"
@@ -29,9 +31,27 @@ interface Header {
   otherUser: UserSummary | null
 }
 
-function StatusLine({ header, memberCount, now }: { header: Header; memberCount: number | null; now: number }) {
+function StatusLine({
+  header,
+  memberCount,
+  typists,
+  now,
+}: {
+  header: Header
+  memberCount: number | null
+  typists: readonly Typist[]
+  now: number
+}) {
   const t = useTranslations()
   const locale = useLocale()
+
+  if (typists.length > 0) {
+    return (
+      <p className="truncate text-[13px] text-brand-text">
+        <TypingText typists={typists} isGroup={header.type === "Group"} />
+      </p>
+    )
+  }
 
   if (header.type === "Group") {
     return memberCount ? (
@@ -74,6 +94,8 @@ export function ChatView() {
   const history = useMessages(id)
   const readState = useReadState(id)
   const outbox = useSendMessage(id)
+  const typists = useTypists(id)
+  const typingSignal = useTypingSignal(id)
   const deliveredSent = useRef(false)
   const readSentFor = useRef<string | null>(null)
   const atBottom = useRef(true)
@@ -157,6 +179,7 @@ export function ChatView() {
     : []
 
   function send(content: string) {
+    typingSignal.sent()
     if (me) outbox.send(content)
   }
 
@@ -173,7 +196,12 @@ export function ChatView() {
               <h1 dir="auto" className="w-fit max-w-full truncate text-base font-semibold">
                 {header.title}
               </h1>
-              <StatusLine header={header} memberCount={details.data?.members.length ?? null} now={now} />
+              <StatusLine
+                header={header}
+                memberCount={details.data?.members.length ?? null}
+                typists={typists}
+                now={now}
+              />
             </div>
           </>
         ) : (
@@ -218,7 +246,7 @@ export function ChatView() {
                 readState={readState.data ?? []}
                 myId={myId}
                 isGroup={header.type === "Group"}
-                typing={false}
+                typing={typists.length > 0}
                 now={new Date(now)}
                 hasOlder={history.hasNextPage}
                 loadingOlder={history.isFetchingNextPage}
@@ -230,7 +258,7 @@ export function ChatView() {
                 }}
               />
             )}
-            <Composer onSend={send} />
+            <Composer onSend={send} onTyping={typingSignal.typed} />
           </>
         )}
       </div>

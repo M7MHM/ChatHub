@@ -4,11 +4,24 @@ import {
   conversationsKey,
   deletePreview,
   editPreview,
+  fetchMemberName,
+  knownMemberName,
   touchConversation,
+  updateGroupInfo,
+  updatePresence,
+  updateProfile,
   upsertConversation,
 } from "@/hooks/use-conversations"
-import { deleteMessage, insertMessage, markPointer, updateMessage, whenSendsSettle } from "@/hooks/use-messages"
+import {
+  deleteMessage,
+  insertMessage,
+  markPointer,
+  movePointer,
+  updateMessage,
+  whenSendsSettle,
+} from "@/hooks/use-messages"
 import { useRealtimeEvent } from "@/hooks/use-realtime"
+import { clearTyping, nameTypist, noteTyping, stopTyping } from "@/hooks/use-typing"
 import { resync } from "@/lib/query-sync"
 import { onRealtimeConnected } from "@/lib/realtime"
 import { getSession } from "@/lib/session"
@@ -49,6 +62,7 @@ export function useLiveUpdates() {
     return () => {
       for (const timer of timers.values()) clearTimeout(timer)
       timers.clear()
+      clearTyping()
     }
   }, [])
 
@@ -74,10 +88,18 @@ export function useLiveUpdates() {
     )
   }
 
+  function applyPointer(conversationId: string, userId: string, pointer: "read" | "delivered", messageId: string) {
+    if (movePointer(queryClient, conversationId, userId, pointer, messageId)) return
+    whenSendsSettle(queryClient, conversationId, () => {
+      movePointer(queryClient, conversationId, userId, pointer, messageId)
+    })
+  }
+
   useRealtimeEvent("MessageReceived", (message) => {
     const conversationId = message.conversationId
     const mine = isMine(message.sender.id)
 
+    stopTyping(conversationId, message.sender.id)
     if (mine) whenSendsSettle(queryClient, conversationId, () => insertMessage(queryClient, message))
     else insertMessage(queryClient, message)
 
@@ -95,5 +117,28 @@ export function useLiveUpdates() {
     deletePreview(queryClient, conversationId, messageId, !isMine(removed?.sender.id))
   })
 
+  useRealtimeEvent("MessagesRead", ({ conversationId, userId, messageId }) =>
+    applyPointer(conversationId, userId, "read", messageId),
+  )
+
+  useRealtimeEvent("MessagesDelivered", ({ conversationId, userId, messageId }) =>
+    applyPointer(conversationId, userId, "delivered", messageId),
+  )
+
+  useRealtimeEvent("UserTyping", ({ conversationId, userId }) => {
+    if (isMine(userId)) return
+    const name = knownMemberName(queryClient, conversationId, userId)
+    if (!noteTyping(conversationId, userId, name) || name !== null) return
+    fetchMemberName(queryClient, conversationId, userId)
+      .then((found) => found && nameTypist(conversationId, userId, found))
+      .catch(() => undefined)
+  })
+
+  useRealtimeEvent("PresenceChanged", (presence) => updatePresence(queryClient, presence))
+
+  useRealtimeEvent("ProfileUpdated", (user) => updateProfile(queryClient, user))
+
   useRealtimeEvent("ConversationCreated", (item) => upsertConversation(queryClient, item))
+
+  useRealtimeEvent("ConversationUpdated", (update) => updateGroupInfo(queryClient, update))
 }

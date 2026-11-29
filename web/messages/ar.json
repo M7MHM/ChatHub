@@ -132,6 +132,7 @@
       "groups": "المجموعات"
     },
     "typing": "يكتب…",
+    "typingName": "<sender>{name}</sender> يكتب…",
     "you": "أنت",
     "senderPrefix": "<sender>{name}</sender>:",
     "online": "متصل الآن",
