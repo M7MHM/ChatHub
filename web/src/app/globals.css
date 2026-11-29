@@ -178,6 +178,8 @@
 @layer utilities {
   .shadow-elev { box-shadow: var(--elev); }
   .shadow-pop { box-shadow: var(--elev-pop); }
+  .shadow-dialog { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+  .bg-backdrop { background-color: rgba(4, 3, 8, 0.65); }
   .bg-glow { background-image: var(--glow); }
   /* chat wallpaper: glow + dotted pattern (togglable in Settings → add .no-pattern on <html>) */
   .bg-chat {

@@ -1,9 +1,7 @@
 import { cookies } from "next/headers";
+import { ACCESS_COOKIE, REFRESH_COOKIE, USER_COOKIE } from "@/lib/session-cookies";
 import type { AuthResponse, ProblemDetails, Session, UserSummary } from "@/types/api";
 
-const ACCESS_COOKIE = "chathub_at";
-const REFRESH_COOKIE = "chathub_rt";
-const USER_COOKIE = "chathub_user";
 const REFRESH_MARGIN_MS = 60_000;
 
 type CookieStore = Awaited<ReturnType<typeof cookies>>;
