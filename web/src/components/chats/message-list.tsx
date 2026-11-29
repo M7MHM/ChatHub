@@ -273,6 +273,7 @@ export function MessageList({
   olderFailed,
   onLoadOlder,
   onIncomingVisible,
+  onPinnedChange,
 }: {
   messages: DisplayMessage[]
   readState: MemberReadState[]
@@ -285,6 +286,7 @@ export function MessageList({
   olderFailed: boolean
   onLoadOlder: () => void
   onIncomingVisible: (messageId: string) => void
+  onPinnedChange?: (pinned: boolean) => void
 }) {
   const t = useTranslations()
   const locale = useLocale()
@@ -295,6 +297,7 @@ export function MessageList({
   const edges = useRef<{ top: string | null; last: string | null }>({ top: null, last: null })
   const onVisible = useRef(onIncomingVisible)
   const loadOlder = useRef(onLoadOlder)
+  const onPinned = useRef(onPinnedChange)
 
   const last = messages.at(-1)
   const lastId = last?.id ?? null
@@ -305,7 +308,14 @@ export function MessageList({
   useLayoutEffect(() => {
     onVisible.current = onIncomingVisible
     loadOlder.current = onLoadOlder
+    onPinned.current = onPinnedChange
   })
+
+  function setPinned(value: boolean) {
+    if (pinned.current === value) return
+    pinned.current = value
+    onPinned.current?.(value)
+  }
 
   function captureAnchor() {
     const element = scroller.current
@@ -325,7 +335,7 @@ export function MessageList({
     const element = scroller.current
     if (!element) return
     const previous = edges.current
-    if (lastId !== previous.last && lastMine) pinned.current = true
+    if (lastId !== previous.last && lastMine) setPinned(true)
 
     if (pinned.current) {
       element.scrollTop = element.scrollHeight
@@ -392,7 +402,7 @@ export function MessageList({
   function onScroll() {
     const element = scroller.current
     if (!element) return
-    pinned.current = element.scrollHeight - element.clientHeight - element.scrollTop < 8
+    setPinned(element.scrollHeight - element.clientHeight - element.scrollTop < 8)
     captureAnchor()
   }
 

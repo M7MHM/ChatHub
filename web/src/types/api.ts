@@ -121,6 +121,11 @@ export interface MessageResponse {
   editedAtUtc: string | null;
 }
 
+export interface MessageDeletedEvent {
+  conversationId: string;
+  messageId: string;
+}
+
 export interface ConversationMemberResponse {
   user: UserSummary;
   role: GroupRole;

@@ -157,6 +157,9 @@
       "ended": "انتهت جلسة الضيف"
     }
   },
+  "realtime": {
+    "connecting": "جارٍ الاتصال…"
+  },
   "preview": {
     "subtitle": "معاينة الأنماط (مؤقتة)",
     "sections": {

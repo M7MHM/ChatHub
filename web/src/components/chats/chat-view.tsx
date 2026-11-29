@@ -7,11 +7,13 @@ import { useParams } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
 import { useBackToList } from "@/components/chats/chats-section"
 import { Composer } from "@/components/chats/composer"
+import { ConnectingBar } from "@/components/connecting-bar"
 import { MessageList, MessagesSkeleton, type DisplayMessage } from "@/components/chats/message-list"
 import { UserAvatar } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clearUnread, useConversationDetails, useConversations } from "@/hooks/use-conversations"
+import { useOpenChat } from "@/hooks/use-live-updates"
 import { useMe } from "@/hooks/use-me"
 import { markPointer, useMessages, useReadState, useSendMessage } from "@/hooks/use-messages"
 import { useNow } from "@/hooks/use-now"
@@ -74,6 +76,10 @@ export function ChatView() {
   const outbox = useSendMessage(id)
   const deliveredSent = useRef(false)
   const readSentFor = useRef<string | null>(null)
+  const atBottom = useRef(true)
+
+  const seeing = useCallback(() => atBottom.current && document.visibilityState === "visible", [])
+  useOpenChat(id, seeing)
 
   const item = items.find((entry) => entry.id === id)
   const source = item ?? details.data
@@ -183,6 +189,7 @@ export function ChatView() {
           <EllipsisVertical />
         </Button>
       </header>
+      <ConnectingBar className="md:hidden" />
 
       <div className="flex min-h-0 flex-1 flex-col bg-panel bg-chat">
         {missing && <p className="m-auto p-6 text-sm text-muted-foreground">{t("chats.notFound")}</p>}
@@ -218,6 +225,9 @@ export function ChatView() {
                 olderFailed={history.isFetchNextPageError}
                 onLoadOlder={() => void history.fetchNextPage()}
                 onIncomingVisible={onIncomingVisible}
+                onPinnedChange={(pinned) => {
+                  atBottom.current = pinned
+                }}
               />
             )}
             <Composer onSend={send} />
