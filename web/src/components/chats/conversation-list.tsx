@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
-import { MessageSquarePlus, Search, SearchX } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { CloudOff, MessageSquarePlus, Search, SearchX } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { BrandMark } from "@/components/brand-mark"
 import { ConversationItem } from "@/components/chats/conversation-item"
+import { GuestBanner } from "@/components/chats/guest-banner"
 import { LanguageToggle } from "@/components/language-toggle"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -13,15 +14,16 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useConversations } from "@/hooks/use-conversations"
-import { currentUserId } from "@/mocks/conversations"
+import { useMe } from "@/hooks/use-me"
+import { useNow } from "@/hooks/use-now"
 
 const filters = ["all", "unread", "groups"] as const
 type Filter = (typeof filters)[number]
 
-function ListSkeleton() {
+function ListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div aria-hidden className="flex flex-col gap-0.5 px-2 pt-1">
-      {Array.from({ length: 6 }, (_, i) => (
+      {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3.5 p-3">
           <Skeleton className="size-[50px] shrink-0 rounded-full" />
           <div className="flex flex-1 flex-col gap-2">
@@ -34,16 +36,53 @@ function ListSkeleton() {
   )
 }
 
+function ErrorState({ message, onRetry, compact = false }: { message: string; onRetry: () => void; compact?: boolean }) {
+  const t = useTranslations("common")
+
+  return (
+    <div role="alert" className={compact ? "flex flex-col items-center gap-2 px-6 py-4 text-center" : "flex flex-col items-center gap-3 px-6 py-12 text-center"}>
+      {!compact && (
+        <span className="flex size-12 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+          <CloudOff className="size-6" />
+        </span>
+      )}
+      <p className="text-sm text-muted-foreground">{message}</p>
+      <Button variant="outline" onClick={onRetry}>
+        {t("retry")}
+      </Button>
+    </div>
+  )
+}
+
 export function ConversationList({ activeId }: { activeId: string | null }) {
   const t = useTranslations()
   const locale = useLocale()
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
-  const data = useConversations()
+  const conversations = useConversations()
+  const { items, isPending, isLoadingError, hasNextPage, isFetchingNextPage, isFetchNextPageError } = conversations
+  const { refetch, fetchNextPage } = conversations
+  const { data: me } = useMe()
+  const now = useNow()
+  const sentinel = useRef<HTMLDivElement>(null)
+
+  const canAutoLoad = !isPending && !isLoadingError && hasNextPage && !isFetchingNextPage && !isFetchNextPageError
+
+  useEffect(() => {
+    const node = sentinel.current
+    if (!node || !canAutoLoad) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage()
+      },
+      { root: node.closest("[data-slot=scroll-area-viewport]"), rootMargin: "0px 0px 320px 0px" },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [canAutoLoad, fetchNextPage])
 
   const needle = query.trim().toLocaleLowerCase(locale)
-  const typingIds = new Set(data?.typing.map((event) => event.conversationId))
-  const visible = (data?.page.items ?? []).filter(
+  const visible = items.filter(
     (item) =>
       (filter === "all" || (filter === "unread" ? item.unreadCount > 0 : item.type === "Group")) &&
       (needle === "" || (item.title ?? "").toLocaleLowerCase(locale).includes(needle)),
@@ -51,6 +90,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
 
   return (
     <section aria-label={t("nav.chats")} className="relative flex h-full min-h-0 flex-col bg-sidebar md:border-e">
+      <GuestBanner />
       <header className="flex items-center gap-2.5 px-4 pt-4 pb-3">
         <BrandMark />
         <span className="min-w-0 flex-1 truncate text-xl font-bold tracking-[-0.02em] rtl:tracking-normal">
@@ -101,32 +141,44 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
       </ToggleGroup>
 
       <ScrollArea className="min-h-0 flex-1">
-        {!data ? (
+        {isPending ? (
           <ListSkeleton />
-        ) : visible.length > 0 ? (
-          <ul className="flex flex-col gap-0.5 px-2 pt-1 pb-24 md:pb-2">
-            {visible.map((item) => (
-              <li key={item.id}>
-                <ConversationItem
-                  item={item}
-                  active={item.id === activeId}
-                  now={data.fetchedAt}
-                  myId={currentUserId}
-                  typing={typingIds.has(item.id)}
-                />
-              </li>
-            ))}
-          </ul>
+        ) : isLoadingError ? (
+          <ErrorState message={t("chats.loadError")} onRetry={() => void refetch()} />
         ) : (
-          <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-lg bg-brand-soft text-brand-text">
-              <SearchX className="size-6" />
-            </span>
-            <p className="text-sm text-muted-foreground">
-              {needle
-                ? t.rich("chats.noResults", { query: query.trim(), term: (chunks) => <bdi>{chunks}</bdi> })
-                : t("chats.emptyFilter")}
-            </p>
+          <div className="pb-24 md:pb-2">
+            {visible.length > 0 ? (
+              <ul className="flex flex-col gap-0.5 px-2 pt-1">
+                {visible.map((item) => (
+                  <li key={item.id}>
+                    <ConversationItem
+                      item={item}
+                      active={item.id === activeId}
+                      now={new Date(now)}
+                      myId={me?.id ?? ""}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              !hasNextPage && (
+                <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+                  <span className="flex size-12 items-center justify-center rounded-lg bg-brand-soft text-brand-text">
+                    <SearchX className="size-6" />
+                  </span>
+                  <p className="text-sm text-muted-foreground">
+                    {needle
+                      ? t.rich("chats.noResults", { query: query.trim(), term: (chunks) => <bdi>{chunks}</bdi> })
+                      : t("chats.emptyFilter")}
+                  </p>
+                </div>
+              )
+            )}
+            {isFetchingNextPage && <ListSkeleton rows={2} />}
+            {isFetchNextPageError && (
+              <ErrorState compact message={t("chats.loadMoreError")} onRetry={() => void fetchNextPage()} />
+            )}
+            <div ref={sentinel} aria-hidden className="h-px" />
           </div>
         )}
       </ScrollArea>

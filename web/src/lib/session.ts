@@ -1,8 +1,7 @@
-import type { ProblemDetails, Session, UserSummary } from "@/types/api";
+import type { ProblemDetails, Session } from "@/types/api";
 
 const LOCK_NAME = "chathub-session";
 const REFRESH_MARGIN_MS = 60_000;
-const GUEST_USERNAME_PREFIX = "guest_";
 
 export class SessionError extends Error {
   readonly status: number;
@@ -52,8 +51,11 @@ async function toError(response: Response): Promise<SessionError> {
   return new SessionError(response.status, problem);
 }
 
-async function fetchSession(): Promise<Session | null> {
-  const response = await fetch("/api/session", { cache: "no-store" });
+async function fetchSession(rejectedToken?: string): Promise<Session | null> {
+  const response = await fetch("/api/session", {
+    cache: "no-store",
+    headers: rejectedToken ? { "X-Rejected-Token": rejectedToken } : undefined,
+  });
   if (response.status === 401) {
     setSession(null);
     return null;
@@ -89,15 +91,19 @@ export function subscribe(listener: () => void): () => void {
   };
 }
 
-export function isGuest(user: UserSummary): boolean {
-  return user.username?.startsWith(GUEST_USERNAME_PREFIX) ?? false;
-}
-
 export async function getAccessToken(): Promise<string | null> {
   const token = freshToken();
   if (token) return token;
 
   return withLock(async () => freshToken() ?? (await fetchSession())?.accessToken ?? null);
+}
+
+export function refreshAccessToken(rejectedToken: string): Promise<string | null> {
+  return withLock(async () => {
+    const token = freshToken();
+    if (token && token !== rejectedToken) return token;
+    return (await fetchSession(rejectedToken))?.accessToken ?? null;
+  });
 }
 
 export function login(identifier: string, password: string): Promise<Session> {

@@ -1,6 +1,7 @@
 {
   "common": {
-    "appName": "ChatHub"
+    "appName": "ChatHub",
+    "retry": "Retry"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -97,7 +98,8 @@
     "menu": "More options",
     "messages": "Messages",
     "placeholder": "Message",
-    "edited": "edited"
+    "edited": "edited",
+    "loadError": "Couldn't load this chat."
   },
   "nav": {
     "label": "Main navigation",
@@ -131,7 +133,14 @@
     "emptyFilter": "Nothing here yet",
     "emptyPane": "Pick a chat to start messaging",
     "notFound": "This chat doesn't exist",
-    "back": "Back"
+    "back": "Back",
+    "loadError": "Couldn't load your chats.",
+    "loadMoreError": "Couldn't load more chats.",
+    "guestBanner": {
+      "hours": "Guest session — ends in {hours}h",
+      "minutes": "Guest session — ends in {minutes}m",
+      "ended": "Guest session has ended"
+    }
   },
   "preview": {
     "subtitle": "Style preview (temporary)",
@@ -153,20 +162,5 @@
       "m3": "Yes, it went out an hour ago.",
       "m4": "Try the theme button at the top. Dark is the default now."
     }
-  },
-  "devSession": {
-    "title": "Session test",
-    "temporary": "Temporary",
-    "subtitle": "A developer page for testing the session. Remove it before release.",
-    "checking": "Checking session…",
-    "signedOut": "Not signed in",
-    "displayName": "Display name",
-    "guest": "Guest",
-    "yes": "Yes",
-    "no": "No",
-    "expiresAt": "Access token expires",
-    "password": "Password",
-    "getToken": "Get token",
-    "logout": "Log out"
   }
 }
