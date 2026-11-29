@@ -1,0 +1,120 @@
+import type { ProblemDetails, Session, UserSummary } from "@/types/api";
+
+const LOCK_NAME = "chathub-session";
+const REFRESH_MARGIN_MS = 60_000;
+const GUEST_USERNAME_PREFIX = "guest_";
+
+export class SessionError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+  readonly problem: ProblemDetails | null;
+
+  constructor(status: number, problem: ProblemDetails | null) {
+    super(problem?.detail ?? problem?.title ?? `Request failed with status ${status}.`);
+    this.name = "SessionError";
+    this.status = status;
+    this.code = problem?.code ?? null;
+    this.problem = problem;
+  }
+}
+
+let current: Session | null = null;
+let expiresAt = 0;
+let localQueue: Promise<unknown> = Promise.resolve();
+const listeners = new Set<() => void>();
+
+const channel =
+  typeof window !== "undefined" && "BroadcastChannel" in window ? new BroadcastChannel(LOCK_NAME) : null;
+channel?.addEventListener("message", (event: MessageEvent<Session | null>) => setSession(event.data));
+
+function setSession(next: Session | null, broadcast = false): void {
+  if (broadcast) channel?.postMessage(next);
+  if (next === current) return;
+  current = next;
+  expiresAt = next ? Date.parse(next.accessTokenExpiresAtUtc) : 0;
+  for (const listener of listeners) listener();
+}
+
+function freshToken(): string | null {
+  return current && expiresAt - Date.now() > REFRESH_MARGIN_MS ? current.accessToken : null;
+}
+
+async function withLock<T>(task: () => Promise<T>): Promise<T> {
+  if (navigator.locks) return await navigator.locks.request(LOCK_NAME, task);
+
+  const run = localQueue.then(task, task);
+  localQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function toError(response: Response): Promise<SessionError> {
+  const problem = (await response.json().catch(() => null)) as ProblemDetails | null;
+  return new SessionError(response.status, problem);
+}
+
+async function fetchSession(): Promise<Session | null> {
+  const response = await fetch("/api/session", { cache: "no-store" });
+  if (response.status === 401) {
+    setSession(null);
+    return null;
+  }
+  if (!response.ok) throw await toError(response);
+
+  const session = (await response.json()) as Session;
+  setSession(session);
+  return session;
+}
+
+async function start(path: string, body?: unknown): Promise<Session> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw await toError(response);
+
+  const session = (await response.json()) as Session;
+  setSession(session, true);
+  return session;
+}
+
+export function getSession(): Session | null {
+  return current;
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function isGuest(user: UserSummary): boolean {
+  return user.username?.startsWith(GUEST_USERNAME_PREFIX) ?? false;
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const token = freshToken();
+  if (token) return token;
+
+  return withLock(async () => freshToken() ?? (await fetchSession())?.accessToken ?? null);
+}
+
+export function login(identifier: string, password: string): Promise<Session> {
+  return withLock(() => start("/api/session/login", { identifier, password }));
+}
+
+export function continueAsGuest(): Promise<Session> {
+  return withLock(() => start("/api/session/guest"));
+}
+
+export function logout(): Promise<void> {
+  return withLock(async () => {
+    try {
+      const response = await fetch("/api/session/logout", { method: "POST" });
+      if (!response.ok) throw await toError(response);
+    } finally {
+      setSession(null, true);
+    }
+  });
+}

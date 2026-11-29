@@ -100,5 +100,20 @@
       "m3": "Yes, it went out an hour ago.",
       "m4": "Try the theme button at the top. Dark is the default now."
     }
+  },
+  "devSession": {
+    "title": "Session test",
+    "temporary": "Temporary",
+    "subtitle": "A developer page for testing the session. Remove it before release.",
+    "checking": "Checking session…",
+    "signedOut": "Not signed in",
+    "displayName": "Display name",
+    "guest": "Guest",
+    "yes": "Yes",
+    "no": "No",
+    "expiresAt": "Access token expires",
+    "password": "Password",
+    "getToken": "Get token",
+    "logout": "Log out"
   }
 }

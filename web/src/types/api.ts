@@ -17,6 +17,29 @@ export interface UserSummary {
   lastSeenUtc: string | null;
 }
 
+export interface AuthResponse {
+  accessToken: string;
+  accessTokenExpiresAtUtc: string;
+  refreshToken: string;
+  refreshTokenExpiresAtUtc: string;
+  user: UserSummary;
+}
+
+export interface Session {
+  accessToken: string;
+  accessTokenExpiresAtUtc: string;
+  user: UserSummary;
+}
+
+export interface ProblemDetails {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  code?: string;
+  errors?: Record<string, string[]>;
+}
+
 export interface LastMessagePreview {
   messageId: string;
   senderId: string;
