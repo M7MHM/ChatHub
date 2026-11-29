@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { QueryProvider } from "@/components/query-provider"
+import { RealtimeProvider } from "@/components/realtime-provider"
 import { NavLinks } from "@/components/shell/nav-links"
 import { useSessionGuard } from "@/hooks/use-session-guard"
 import { cn } from "@/lib/utils"
@@ -15,19 +16,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <QueryProvider>
-      <div className="flex h-dvh flex-col bg-background md:flex-row">
-        <nav
-          aria-label={t("label")}
-          className={cn(
-            "order-last flex shrink-0 justify-around border-t bg-header pt-1 pb-[env(safe-area-inset-bottom)]",
-            "md:order-first md:w-[72px] md:flex-col md:items-center md:justify-start md:gap-1 md:border-t-0 md:border-e md:bg-sidebar md:pt-4 md:pb-0 lg:w-[84px]",
-            inChat && "max-md:hidden",
-          )}
-        >
-          <NavLinks />
-        </nav>
-        <div className="min-h-0 min-w-0 flex-1">{children}</div>
-      </div>
+      <RealtimeProvider>
+        <div className="flex h-dvh flex-col bg-background md:flex-row">
+          <nav
+            aria-label={t("label")}
+            className={cn(
+              "order-last flex shrink-0 justify-around border-t bg-header pt-1 pb-[env(safe-area-inset-bottom)]",
+              "md:order-first md:w-[72px] md:flex-col md:items-center md:justify-start md:gap-1 md:border-t-0 md:border-e md:bg-sidebar md:pt-4 md:pb-0 lg:w-[84px]",
+              inChat && "max-md:hidden",
+            )}
+          >
+            <NavLinks />
+          </nav>
+          <div className="min-h-0 min-w-0 flex-1">{children}</div>
+        </div>
+      </RealtimeProvider>
     </QueryProvider>
   )
 }

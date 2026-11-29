@@ -157,6 +157,9 @@
       "ended": "Guest session has ended"
     }
   },
+  "realtime": {
+    "connecting": "Connecting…"
+  },
   "preview": {
     "subtitle": "Style preview (temporary)",
     "sections": {

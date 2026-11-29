@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
+import { resync } from "@/lib/query-sync"
 import type {
   ConversationDetailsResponse,
   ConversationListItem,
@@ -12,7 +13,7 @@ import type {
 const PAGE_SIZE = 20
 const PREVIEW_MAX_LENGTH = 100
 
-const conversationsKey = ["conversations"] as const
+export const conversationsKey = ["conversations"] as const
 const detailsKey = (id: string) => ["conversation", id] as const
 
 type ConversationPages = InfiniteData<CursorPage<ConversationListItem>, string | null>
@@ -78,36 +79,104 @@ function itemFromDetails(details: ConversationDetailsResponse | undefined): Conv
   )
 }
 
-export function touchConversation(queryClient: QueryClient, conversationId: string, message: MessageResponse) {
-  queryClient.setQueryData<ConversationPages>(conversationsKey, (data) => {
-    if (!data?.pages.length) return data
+function listOf(queryClient: QueryClient) {
+  const data = queryClient.getQueryData<ConversationPages>(conversationsKey)
+  return data?.pages.length ? data : undefined
+}
 
-    let current: ConversationListItem | undefined
-    const pages = data.pages.map((page) => {
-      const found = page.items.find((item) => item.id === conversationId)
-      if (!found) return page
-      current ??= found
-      return { ...page, items: page.items.filter((item) => item.id !== conversationId) }
-    })
-    current ??= itemFromDetails(queryClient.getQueryData<ConversationDetailsResponse>(detailsKey(conversationId)))
-    if (!current) return data
+function findItem(data: ConversationPages, conversationId: string) {
+  for (const page of data.pages) {
+    const found = page.items.find((item) => item.id === conversationId)
+    if (found) return found
+  }
+  return undefined
+}
 
-    const updated = { ...current, lastMessage: previewOf(message), lastMessageAtUtc: message.createdAtUtc }
-    pages[0] = { ...pages[0], items: [updated, ...pages[0].items] }
-    return { ...data, pages }
+function saveList(queryClient: QueryClient, data: ConversationPages) {
+  queryClient.setQueryData<ConversationPages>(conversationsKey, data)
+  resync(queryClient, conversationsKey)
+}
+
+function replaceItem(
+  queryClient: QueryClient,
+  data: ConversationPages,
+  conversationId: string,
+  change: (item: ConversationListItem) => ConversationListItem,
+) {
+  saveList(queryClient, {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => (item.id === conversationId ? change(item) : item)),
+    })),
   })
 }
 
+export function touchConversation(
+  queryClient: QueryClient,
+  conversationId: string,
+  message: MessageResponse,
+  countUnread = false,
+) {
+  const data = listOf(queryClient)
+  if (!data) return
+
+  const current =
+    findItem(data, conversationId) ??
+    itemFromDetails(queryClient.getQueryData<ConversationDetailsResponse>(detailsKey(conversationId)))
+  if (!current) {
+    void queryClient.invalidateQueries({ queryKey: conversationsKey })
+    return
+  }
+  if (current.lastMessage?.messageId === message.id) return
+  if (current.lastMessageAtUtc && Date.parse(message.createdAtUtc) < Date.parse(current.lastMessageAtUtc)) return
+
+  const updated: ConversationListItem = {
+    ...current,
+    lastMessage: previewOf(message),
+    lastMessageAtUtc: message.createdAtUtc,
+    unreadCount: current.unreadCount + (countUnread ? 1 : 0),
+  }
+  const pages = data.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== conversationId) }))
+  pages[0] = { ...pages[0], items: [updated, ...pages[0].items] }
+  saveList(queryClient, { ...data, pages })
+}
+
+export function editPreview(queryClient: QueryClient, message: MessageResponse) {
+  const data = listOf(queryClient)
+  if (!data || findItem(data, message.conversationId)?.lastMessage?.messageId !== message.id) return
+  replaceItem(queryClient, data, message.conversationId, (item) => ({ ...item, lastMessage: previewOf(message) }))
+}
+
+export function deletePreview(queryClient: QueryClient, conversationId: string, messageId: string, fromOthers: boolean) {
+  const data = listOf(queryClient)
+  const current = data && findItem(data, conversationId)
+  if (!data || !current) return
+
+  const last = current.lastMessage
+  if (last?.messageId === messageId) {
+    replaceItem(queryClient, data, conversationId, (item) => ({
+      ...item,
+      lastMessage: { ...last, isDeleted: true, text: "" },
+    }))
+  }
+  if (fromOthers && current.unreadCount > 0) void queryClient.invalidateQueries({ queryKey: conversationsKey })
+}
+
+export function upsertConversation(queryClient: QueryClient, item: ConversationListItem) {
+  const data = listOf(queryClient)
+  if (!data) return
+
+  if (findItem(data, item.id)) {
+    replaceItem(queryClient, data, item.id, () => item)
+    return
+  }
+  const [first, ...rest] = data.pages
+  saveList(queryClient, { ...data, pages: [{ ...first, items: [item, ...first.items] }, ...rest] })
+}
+
 export function clearUnread(queryClient: QueryClient, conversationId: string) {
-  queryClient.setQueryData<ConversationPages>(conversationsKey, (data) => {
-    if (!data?.pages.some((page) => page.items.some((item) => item.id === conversationId && item.unreadCount > 0)))
-      return data
-    return {
-      ...data,
-      pages: data.pages.map((page) => ({
-        ...page,
-        items: page.items.map((item) => (item.id === conversationId ? { ...item, unreadCount: 0 } : item)),
-      })),
-    }
-  })
+  const data = listOf(queryClient)
+  if (!data || !findItem(data, conversationId)?.unreadCount) return
+  replaceItem(queryClient, data, conversationId, (item) => ({ ...item, unreadCount: 0 }))
 }

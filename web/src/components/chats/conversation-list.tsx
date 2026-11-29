@@ -5,6 +5,7 @@ import { CloudOff, MessageSquarePlus, Search, SearchX } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { BrandMark } from "@/components/brand-mark"
 import { ConversationItem } from "@/components/chats/conversation-item"
+import { ConnectingBar } from "@/components/connecting-bar"
 import { GuestBanner } from "@/components/chats/guest-banner"
 import { LanguageToggle } from "@/components/language-toggle"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -107,6 +108,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
           </Button>
         </div>
       </header>
+      <ConnectingBar className="mb-3" />
 
       <div className="relative mx-4 mb-3">
         <Search

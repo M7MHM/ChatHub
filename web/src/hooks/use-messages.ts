@@ -6,13 +6,16 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { touchConversation } from "@/hooks/use-conversations"
 import { api } from "@/lib/api"
 import { createLocalId } from "@/lib/local-id"
+import { resync } from "@/lib/query-sync"
 import type { CursorPage, MemberReadState, MessageResponse } from "@/types/api"
 
 const PAGE_SIZE = 30
+const REPLY_PREVIEW_LENGTH = 100
 
 export type ChatMessage = MessageResponse & { localId?: string }
 
@@ -78,12 +81,7 @@ export function useSendMessage(conversationId: string) {
         body: { type: "Text", content: outgoing.content, attachmentFileId: null, replyToMessageId: null },
       }),
     onSuccess: (message, outgoing) => {
-      const sent: ChatMessage = { ...message, localId: outgoing.localId }
-      queryClient.setQueryData<MessagePages>(messagesKey(conversationId), (data) => {
-        const [first, ...rest] = data?.pages ?? []
-        if (!data || !first || data.pages.some((page) => page.items.some((item) => item.id === sent.id))) return data
-        return { ...data, pages: [{ ...first, items: [sent, ...first.items] }, ...rest] }
-      })
+      insertMessage(queryClient, { ...message, localId: outgoing.localId })
       touchConversation(queryClient, conversationId, message)
     },
   })
@@ -117,4 +115,88 @@ export function useSendMessage(conversationId: string) {
 
 export function markPointer(conversationId: string, pointer: "read" | "delivered", messageId: string) {
   return api<void>(endpoint(conversationId, pointer), { method: "POST", body: { messageId } })
+}
+
+function findMessage(data: MessagePages | undefined, messageId: string) {
+  for (const page of data?.pages ?? []) {
+    const found = page.items.find((item) => item.id === messageId)
+    if (found) return found
+  }
+  return undefined
+}
+
+function mapMessages(data: MessagePages, change: (item: ChatMessage) => ChatMessage): MessagePages {
+  return { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map(change) })) }
+}
+
+function replyText(message: MessageResponse) {
+  return (message.content ?? "").slice(0, REPLY_PREVIEW_LENGTH)
+}
+
+function withReplyText(data: MessagePages | undefined, message: ChatMessage): ChatMessage {
+  if (!message.replyTo || message.replyTo.text !== null) return message
+  const parent = findMessage(data, message.replyTo.messageId)
+  if (!parent || parent.isDeleted) return message
+  return { ...message, replyTo: { ...message.replyTo, text: replyText(parent) } }
+}
+
+function withMessage(data: MessagePages | undefined, message: ChatMessage): MessagePages | undefined {
+  const [first, ...rest] = data?.pages ?? []
+  if (!data || !first || findMessage(data, message.id)) return data
+
+  const sentAt = Date.parse(message.createdAtUtc)
+  const index = first.items.findIndex((item) => Date.parse(item.createdAtUtc) <= sentAt)
+  const items =
+    index === -1 ? [...first.items, message] : [...first.items.slice(0, index), message, ...first.items.slice(index)]
+  return { ...data, pages: [{ ...first, items }, ...rest] }
+}
+
+export function insertMessage(queryClient: QueryClient, message: ChatMessage) {
+  const key = messagesKey(message.conversationId)
+  queryClient.setQueryData<MessagePages>(key, (data) => withMessage(data, withReplyText(data, message)))
+  resync(queryClient, key)
+}
+
+export function updateMessage(queryClient: QueryClient, message: MessageResponse) {
+  const key = messagesKey(message.conversationId)
+  queryClient.setQueryData<MessagePages>(key, (data) => {
+    if (!data) return data
+    const updated = withReplyText(data, message)
+    return mapMessages(data, (item) => {
+      if (item.id === message.id) return { ...updated, localId: item.localId }
+      if (item.replyTo?.messageId === message.id && item.replyTo.text !== null)
+        return { ...item, replyTo: { ...item.replyTo, text: replyText(message) } }
+      return item
+    })
+  })
+  resync(queryClient, key)
+}
+
+export function deleteMessage(queryClient: QueryClient, conversationId: string, messageId: string) {
+  const key = messagesKey(conversationId)
+  const removed = findMessage(queryClient.getQueryData<MessagePages>(key), messageId)
+  queryClient.setQueryData<MessagePages>(key, (data) =>
+    data
+      ? mapMessages(data, (item) => {
+          if (item.id === messageId) return { ...item, isDeleted: true, content: null, attachment: null }
+          if (item.replyTo?.messageId === messageId) return { ...item, replyTo: { ...item.replyTo, isDeleted: true } }
+          return item
+        })
+      : data,
+  )
+  resync(queryClient, key)
+  return removed
+}
+
+export function whenSendsSettle(queryClient: QueryClient, conversationId: string, run: () => void) {
+  const filters = { mutationKey: sendKey(conversationId) }
+  if (queryClient.isMutating(filters) === 0) {
+    run()
+    return
+  }
+  const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+    if (queryClient.isMutating(filters) > 0) return
+    unsubscribe()
+    run()
+  })
 }
