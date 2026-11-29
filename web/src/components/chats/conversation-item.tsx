@@ -101,7 +101,7 @@ export function ConversationItem({
           )}
           {unread > 0 && (
             <>
-              <Badge aria-hidden variant={item.isMuted ? "muted" : "default"}>
+              <Badge aria-hidden dir="ltr" variant={item.isMuted ? "muted" : "default"}>
                 {unread > 99 ? "99+" : unread}
               </Badge>
               <span className="sr-only">{t("chats.unread", { count: unread })}</span>

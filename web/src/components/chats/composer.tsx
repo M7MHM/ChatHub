@@ -45,6 +45,7 @@ export function Composer({ onSend }: { onSend: (text: string) => void }) {
         <textarea
           ref={field}
           rows={1}
+          maxLength={4000}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}

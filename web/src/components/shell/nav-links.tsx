@@ -36,6 +36,7 @@ export function NavLinks() {
           {count > 0 && (
             <Badge
               aria-hidden
+              dir="ltr"
               className="absolute -end-1.5 -top-1 h-[18px] min-w-[18px] px-1 text-[11px] ring-2 ring-header md:ring-sidebar"
             >
               {count > 99 ? "99+" : count}

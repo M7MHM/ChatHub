@@ -86,6 +86,8 @@
     "search": "Search",
     "send": "Send",
     "status": {
+      "sending": "Sending",
+      "failed": "Not sent",
       "sent": "Sent",
       "delivered": "Delivered",
       "read": "Read"
@@ -99,7 +101,20 @@
     "messages": "Messages",
     "placeholder": "Message",
     "edited": "edited",
-    "loadError": "Couldn't load this chat."
+    "loadError": "Couldn't load this chat.",
+    "messagesError": "Couldn't load messages.",
+    "olderError": "Couldn't load older messages.",
+    "attachment": "Attachment",
+    "replyUnavailable": "Original message unavailable",
+    "sendErrors": {
+      "blocked": "Not sent: one of you blocked the other.",
+      "notMember": "Not sent: you're no longer a member of this chat.",
+      "notFound": "Not sent: this chat no longer exists.",
+      "guestRestricted": "Not sent: guest accounts can't do this.",
+      "invalid": "Not sent: this message can't be sent.",
+      "network": "Not sent. Check your connection.",
+      "generic": "Not sent. Something went wrong."
+    }
   },
   "nav": {
     "label": "Main navigation",
