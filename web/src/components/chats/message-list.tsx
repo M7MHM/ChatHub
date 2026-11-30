@@ -1,14 +1,14 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Ban, Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import Image from "next/image"
+import { Ban, Check, CheckCheck, CircleAlert, Clock3, FileText, X } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
   MessageActionsDrawer,
   MessageContextMenu,
   MessageMenuButton,
   actionsFor,
-  useDesktop,
   useLongPress,
   type ActionHandler,
   type ActionTarget,
@@ -17,10 +17,13 @@ import {
 import { avatarTextColor } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useDesktop } from "@/hooks/use-desktop"
+import { useUploadProgress } from "@/hooks/use-uploads"
 import { getDirection } from "@/i18n/config"
-import { formatDayLabel, formatTime } from "@/lib/format"
+import { extensionLabel } from "@/lib/attachments"
+import { formatDayLabel, formatFileSize, formatTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { MemberReadState, MessageResponse, MessageType, ReplyPreview } from "@/types/api"
+import type { AttachmentResponse, MemberReadState, MessageResponse, MessageType, ReplyPreview } from "@/types/api"
 
 type Status = "sending" | "failed" | "sent" | "delivered" | "read"
 
@@ -28,7 +31,11 @@ export interface LocalDelivery {
   state: "sending" | "failed"
   error: string | null
   onRetry: () => void
+  onCancel?: () => void
 }
+
+const RING_RADIUS = 16
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
 export type DisplayMessage = MessageResponse & { local?: LocalDelivery }
 
@@ -134,6 +141,103 @@ function ReplyQuote({ reply, out }: { reply: ReplyPreview; out: boolean }) {
   )
 }
 
+function UploadRing({ progress, onCancel, className }: { progress: number; onCancel: () => void; className?: string }) {
+  const t = useTranslations("chat")
+  const percent = Math.round(progress * 100)
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={t("uploading")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      className={cn("relative shrink-0 rounded-full bg-black/45 text-bubble-out-foreground", className)}
+    >
+      <svg aria-hidden viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90">
+        <circle cx="20" cy="20" r={RING_RADIUS} fill="none" stroke="currentColor" strokeOpacity={0.3} strokeWidth={3} />
+        <circle
+          cx="20"
+          cy="20"
+          r={RING_RADIUS}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeDasharray={RING_LENGTH}
+          strokeDashoffset={RING_LENGTH * (1 - progress)}
+          className="transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
+        />
+      </svg>
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label={t("cancelUpload")}
+        className="relative flex size-full items-center justify-center rounded-full"
+      >
+        <X aria-hidden className="size-4" />
+      </button>
+    </div>
+  )
+}
+
+function LocalAttachment({
+  message,
+  attachment,
+  meta,
+}: {
+  message: DisplayMessage
+  attachment: AttachmentResponse
+  meta: ReactNode
+}) {
+  const locale = useLocale()
+  const progress = useUploadProgress(message.id)
+  const onCancel = message.local?.onCancel
+  const ring = (className: string) =>
+    progress !== null && onCancel && message.local?.state === "sending" ? (
+      <UploadRing progress={progress} onCancel={onCancel} className={className} />
+    ) : null
+
+  if (message.type === "Image" && attachment.url) {
+    const overlay = ring("size-12")
+    return (
+      <div className="relative mb-1 overflow-hidden rounded-xl">
+        <Image
+          src={attachment.url}
+          alt={attachment.fileName}
+          width={0}
+          height={0}
+          unoptimized
+          className="block h-auto max-h-80 w-64 max-w-full object-cover md:w-72"
+        />
+        {overlay && <div className="absolute inset-0 flex items-center justify-center bg-black/25">{overlay}</div>}
+        {!message.content && (
+          <div className="absolute inset-x-0 bottom-0 flex justify-end bg-linear-to-t from-black/55 to-transparent px-2.5 pt-6 pb-1">
+            {meta}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-0.5">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-black/15">
+        {ring("size-10") ?? <FileText aria-hidden className="size-5" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p dir="auto" className="truncate text-sm font-medium">
+          {attachment.fileName}
+        </p>
+        <p className="text-xs text-bubble-out-foreground/70">
+          <span dir="ltr">{extensionLabel(attachment.fileName)}</span> · {formatFileSize(attachment.sizeBytes, locale)}
+        </p>
+      </div>
+      {!message.content && meta}
+    </div>
+  )
+}
+
 function Bubble({
   message,
   out,
@@ -222,7 +326,9 @@ function Bubble({
       ) : (
         <>
           {message.replyTo && <ReplyQuote reply={message.replyTo} out={out} />}
-          {isMedia && (
+          {isMedia && message.local && message.attachment ? (
+            <LocalAttachment message={message} attachment={message.attachment} meta={meta} />
+          ) : isMedia && (
             <div className="min-w-0">
               <p className="font-medium">
                 <span aria-hidden>📎 </span>

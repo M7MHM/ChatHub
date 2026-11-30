@@ -9,7 +9,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { deletePreview, editPreview, touchConversation } from "@/hooks/use-conversations"
-import { api } from "@/lib/api"
+import { cancelUpload, discardUploadedFile, ensureUploaded, forgetUpload, registerUpload } from "@/hooks/use-uploads"
+import { ApiError, api } from "@/lib/api"
+import type { AttachmentKind, PickedAttachment } from "@/lib/attachments"
 import { createLocalId } from "@/lib/local-id"
 import { resync } from "@/lib/query-sync"
 import type { CursorPage, MemberReadState, MessageResponse, ReplyPreview } from "@/types/api"
@@ -21,11 +23,20 @@ export type ChatMessage = MessageResponse & { localId?: string }
 
 type MessagePages = InfiniteData<CursorPage<ChatMessage>, string | null>
 
+export interface OutgoingAttachment {
+  kind: AttachmentKind
+  fileName: string
+  sizeBytes: number
+  contentType: string
+  previewUrl: string | null
+}
+
 interface Outgoing {
   localId: string
   content: string
   createdAtUtc: string
   replyTo: ReplyPreview | null
+  attachment: OutgoingAttachment | null
 }
 
 export interface PendingMessage extends Outgoing {
@@ -89,19 +100,27 @@ export function useSendMessage(conversationId: string) {
   const mutation = useMutation({
     mutationKey: sendKey(conversationId),
     gcTime: Infinity,
-    mutationFn: (outgoing: Outgoing) =>
-      api<MessageResponse>(endpoint(conversationId, "messages"), {
-        method: "POST",
-        body: {
-          type: "Text",
-          content: outgoing.content,
-          attachmentFileId: null,
-          replyToMessageId: outgoing.replyTo?.messageId ?? null,
-        },
-      }),
+    mutationFn: async (outgoing: Outgoing) => {
+      const attachmentFileId = outgoing.attachment ? await ensureUploaded(outgoing.localId) : null
+      try {
+        return await api<MessageResponse>(endpoint(conversationId, "messages"), {
+          method: "POST",
+          body: {
+            type: outgoing.attachment?.kind ?? "Text",
+            content: outgoing.content || null,
+            attachmentFileId,
+            replyToMessageId: outgoing.replyTo?.messageId ?? null,
+          },
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.code?.startsWith("File.")) discardUploadedFile(outgoing.localId)
+        throw error
+      }
+    },
     onSuccess: (message, outgoing) => {
       insertMessage(queryClient, { ...message, localId: outgoing.localId })
       touchConversation(queryClient, conversationId, message)
+      if (outgoing.attachment) release(outgoing.localId, outgoing.attachment)
     },
   })
 
@@ -118,23 +137,53 @@ export function useSendMessage(conversationId: string) {
     }),
   })
 
-  function send(content: string, replyTo: ReplyPreview | null = null) {
-    mutation.mutate({ localId: createLocalId(), content, createdAtUtc: new Date().toISOString(), replyTo })
+  function send(content: string, replyTo: ReplyPreview | null = null, picked: PickedAttachment | null = null) {
+    const localId = createLocalId()
+    if (picked) registerUpload(localId, picked.file)
+    mutation.mutate({
+      localId,
+      content,
+      createdAtUtc: new Date().toISOString(),
+      replyTo,
+      attachment: picked && {
+        kind: picked.kind,
+        fileName: picked.file.name,
+        sizeBytes: picked.file.size,
+        contentType: picked.contentType,
+        previewUrl: picked.previewUrl,
+      },
+    })
+  }
+
+  function drop(item: PendingMessage) {
+    const cache = queryClient.getMutationCache()
+    const entry = cache.getAll().find((candidate) => candidate.mutationId === item.mutationId)
+    if (entry) cache.remove(entry)
   }
 
   function retry(item: PendingMessage) {
-    const cache = queryClient.getMutationCache()
-    const failed = cache.getAll().find((entry) => entry.mutationId === item.mutationId)
-    if (failed) cache.remove(failed)
+    drop(item)
     mutation.mutate({
       localId: item.localId,
       content: item.content,
       createdAtUtc: new Date().toISOString(),
       replyTo: item.replyTo,
+      attachment: item.attachment,
     })
   }
 
-  return { pending, send, retry }
+  function cancel(item: PendingMessage) {
+    cancelUpload(item.localId)
+    drop(item)
+    if (item.attachment) release(item.localId, item.attachment)
+  }
+
+  return { pending, send, retry, cancel }
+}
+
+function release(localId: string, attachment: OutgoingAttachment) {
+  forgetUpload(localId)
+  if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl)
 }
 
 export function markPointer(conversationId: string, pointer: "read" | "delivered", messageId: string) {

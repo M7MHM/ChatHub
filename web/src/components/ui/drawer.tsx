@@ -8,6 +8,10 @@ function Drawer(props: React.ComponentProps<typeof DrawerPrimitive.Root>) {
   return <DrawerPrimitive.Root data-slot="drawer" {...props} />
 }
 
+function DrawerTrigger(props: React.ComponentProps<typeof DrawerPrimitive.Trigger>) {
+  return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />
+}
+
 function DrawerContent({ className, children, ...props }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
   return (
     <DrawerPrimitive.Portal>
@@ -35,4 +39,4 @@ function DrawerClose(props: React.ComponentProps<typeof DrawerPrimitive.Close>) 
   return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />
 }
 
-export { Drawer, DrawerClose, DrawerContent, DrawerTitle }
+export { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger }

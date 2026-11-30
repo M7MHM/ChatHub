@@ -19,7 +19,7 @@ function Toaster(props: ToasterProps) {
         unstyled: true,
         classNames: {
           toast:
-            "inset-x-0 mx-auto flex w-fit! max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-foreground px-[18px] py-[11px] text-sm font-medium text-background shadow-pop",
+            "inset-x-0 mx-auto flex w-fit! max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-foreground px-[18px] py-[11px] text-sm font-medium text-background shadow-pop *:transition-opacity *:duration-300 [&[data-expanded=false][data-front=false]>*]:opacity-0",
           icon: "flex shrink-0",
           content: "min-w-0",
         },

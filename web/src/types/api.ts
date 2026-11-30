@@ -121,6 +121,14 @@ export interface MessageResponse {
   editedAtUtc: string | null;
 }
 
+export interface FileResponse {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  url: string;
+}
+
 export interface MessageDeletedEvent {
   conversationId: string;
   messageId: string;

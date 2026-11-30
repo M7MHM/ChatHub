@@ -33,6 +33,18 @@ export function formatListTime(iso: string, now: Date, locale: string): string {
   return formatDate(date, locale);
 }
 
+export function formatFileSize(bytes: number, locale: string): string {
+  const [value, unit] =
+    bytes >= 1024 * 1024 ? [bytes / 1024 / 1024, "megabyte"] : bytes >= 1024 ? [bytes / 1024, "kilobyte"] : [bytes, "byte"];
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit,
+    unitDisplay: unit === "byte" || locale.startsWith("ar") ? "long" : "short",
+    maximumFractionDigits: value < 10 ? 1 : 0,
+    numberingSystem: "latn",
+  }).format(value);
+}
+
 export function formatDayLabel(date: Date, now: Date, locale: string): string {
   const days = daysBetween(date, now);
   if (days <= 0) return relativeDay(0, locale);

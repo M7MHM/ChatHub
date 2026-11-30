@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ComponentType,
   type MouseEvent,
   type PointerEvent,
@@ -31,7 +30,6 @@ const icons: Record<MessageAction, LucideIcon> = { reply: Reply, copy: Copy, edi
 
 const LONG_PRESS_MS = 400
 const MOVE_TOLERANCE_PX = 10
-const DESKTOP_QUERY = "(min-width: 768px)"
 
 export function actionsFor(message: DisplayMessage, myId: string): MessageAction[] {
   if (message.local || message.isDeleted || message.type === "System") return []
@@ -41,20 +39,6 @@ export function actionsFor(message: DisplayMessage, myId: string): MessageAction
   if (mine && message.type === "Text") actions.push("edit")
   if (mine) actions.push("delete")
   return actions
-}
-
-function subscribeDesktop(listener: () => void) {
-  const query = window.matchMedia(DESKTOP_QUERY)
-  query.addEventListener("change", listener)
-  return () => query.removeEventListener("change", listener)
-}
-
-export function useDesktop() {
-  return useSyncExternalStore(
-    subscribeDesktop,
-    () => window.matchMedia(DESKTOP_QUERY).matches,
-    () => false,
-  )
 }
 
 function useDeferredChoice(onAction: ActionHandler) {
