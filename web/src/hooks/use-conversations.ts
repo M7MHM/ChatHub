@@ -27,6 +27,20 @@ const detailsQuery = (id: string) =>
   })
 
 type ConversationPages = InfiniteData<CursorPage<ConversationListItem>, string | null>
+type MediaDetails = Pick<LastMessagePreview, "fileName" | "caption">
+
+const mediaDetails = new Map<string, MediaDetails>()
+
+export function rememberMedia(message: MessageResponse) {
+  if (message.type !== "Image" && message.type !== "File") return
+  mediaDetails.set(message.id, { fileName: message.attachment?.fileName ?? null, caption: message.content })
+}
+
+function withMedia(item: ConversationListItem): ConversationListItem {
+  const last = item.lastMessage
+  const details = last && last.fileName === undefined ? mediaDetails.get(last.messageId) : undefined
+  return last && details ? { ...item, lastMessage: { ...last, ...details } } : item
+}
 
 export function useConversations() {
   const query = useInfiniteQuery({
@@ -35,7 +49,7 @@ export function useConversations() {
       api<CursorPage<ConversationListItem>>("/api/conversations", {
         query: { cursor: pageParam, pageSize: PAGE_SIZE },
         signal,
-      }),
+      }).then((page) => ({ ...page, items: page.items.map(withMedia) })),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : null),
   })
@@ -59,6 +73,7 @@ function previewOf(message: MessageResponse): LastMessagePreview {
     message.type === "Text" || message.type === "System"
       ? (message.content ?? "").split(/\s+/).filter(Boolean).join(" ")
       : `[${message.type}]`
+  rememberMedia(message)
   return {
     messageId: message.id,
     senderId: message.sender.id,
@@ -67,7 +82,15 @@ function previewOf(message: MessageResponse): LastMessagePreview {
     text: text.length > PREVIEW_MAX_LENGTH ? `${text.slice(0, PREVIEW_MAX_LENGTH - 1)}…` : text,
     isDeleted: message.isDeleted,
     sentAtUtc: message.createdAtUtc,
+    ...mediaDetails.get(message.id),
   }
+}
+
+export function enrichPreview(queryClient: QueryClient, conversationId: string) {
+  const data = listOf(queryClient)
+  const item = data && findItem(data, conversationId)
+  if (!data || !item || withMedia(item) === item) return
+  replaceItem(queryClient, data, conversationId, withMedia)
 }
 
 function itemFromDetails(details: ConversationDetailsResponse | undefined): ConversationListItem | undefined {

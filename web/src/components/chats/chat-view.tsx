@@ -240,7 +240,8 @@ export function ChatView() {
             state: entry.status === "error" ? "failed" : "sending",
             error: entry.status === "error" ? t(`chat.sendErrors.${sendErrorKey(entry.error)}`) : null,
             onRetry: () => outbox.retry(entry),
-            onCancel: entry.attachment ? () => outbox.cancel(entry) : undefined,
+            onRemove: () => outbox.discard(entry),
+            onCancel: entry.attachment ? () => outbox.discard(entry) : undefined,
           },
         }))
     : []

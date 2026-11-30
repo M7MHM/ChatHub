@@ -67,6 +67,8 @@ export interface LastMessagePreview {
   text: string;
   isDeleted: boolean;
   sentAtUtc: string;
+  fileName?: string | null;
+  caption?: string | null;
 }
 
 export interface ConversationListItem {

@@ -1,9 +1,15 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import Image from "next/image"
-import { Ban, Check, CheckCheck, CircleAlert, Clock3, FileText, X } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Ban, Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
+import {
+  AttachmentFile,
+  AttachmentImage,
+  ImageViewer,
+  LocalAttachment,
+  MediaPlaceholder,
+} from "@/components/chats/attachments"
 import {
   MessageActionsDrawer,
   MessageContextMenu,
@@ -18,12 +24,10 @@ import { avatarTextColor } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDesktop } from "@/hooks/use-desktop"
-import { useUploadProgress } from "@/hooks/use-uploads"
 import { getDirection } from "@/i18n/config"
-import { extensionLabel } from "@/lib/attachments"
-import { formatDayLabel, formatFileSize, formatTime } from "@/lib/format"
+import { formatDayLabel, formatTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { AttachmentResponse, MemberReadState, MessageResponse, MessageType, ReplyPreview } from "@/types/api"
+import type { MemberReadState, MessageResponse, MessageType, ReplyPreview } from "@/types/api"
 
 type Status = "sending" | "failed" | "sent" | "delivered" | "read"
 
@@ -31,11 +35,9 @@ export interface LocalDelivery {
   state: "sending" | "failed"
   error: string | null
   onRetry: () => void
+  onRemove: () => void
   onCancel?: () => void
 }
-
-const RING_RADIUS = 16
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
 export type DisplayMessage = MessageResponse & { local?: LocalDelivery }
 
@@ -141,103 +143,6 @@ function ReplyQuote({ reply, out }: { reply: ReplyPreview; out: boolean }) {
   )
 }
 
-function UploadRing({ progress, onCancel, className }: { progress: number; onCancel: () => void; className?: string }) {
-  const t = useTranslations("chat")
-  const percent = Math.round(progress * 100)
-
-  return (
-    <div
-      role="progressbar"
-      aria-label={t("uploading")}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className={cn("relative shrink-0 rounded-full bg-black/45 text-bubble-out-foreground", className)}
-    >
-      <svg aria-hidden viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90">
-        <circle cx="20" cy="20" r={RING_RADIUS} fill="none" stroke="currentColor" strokeOpacity={0.3} strokeWidth={3} />
-        <circle
-          cx="20"
-          cy="20"
-          r={RING_RADIUS}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={3}
-          strokeLinecap="round"
-          strokeDasharray={RING_LENGTH}
-          strokeDashoffset={RING_LENGTH * (1 - progress)}
-          className="transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
-        />
-      </svg>
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label={t("cancelUpload")}
-        className="relative flex size-full items-center justify-center rounded-full"
-      >
-        <X aria-hidden className="size-4" />
-      </button>
-    </div>
-  )
-}
-
-function LocalAttachment({
-  message,
-  attachment,
-  meta,
-}: {
-  message: DisplayMessage
-  attachment: AttachmentResponse
-  meta: ReactNode
-}) {
-  const locale = useLocale()
-  const progress = useUploadProgress(message.id)
-  const onCancel = message.local?.onCancel
-  const ring = (className: string) =>
-    progress !== null && onCancel && message.local?.state === "sending" ? (
-      <UploadRing progress={progress} onCancel={onCancel} className={className} />
-    ) : null
-
-  if (message.type === "Image" && attachment.url) {
-    const overlay = ring("size-12")
-    return (
-      <div className="relative mb-1 overflow-hidden rounded-xl">
-        <Image
-          src={attachment.url}
-          alt={attachment.fileName}
-          width={0}
-          height={0}
-          unoptimized
-          className="block h-auto max-h-80 w-64 max-w-full object-cover md:w-72"
-        />
-        {overlay && <div className="absolute inset-0 flex items-center justify-center bg-black/25">{overlay}</div>}
-        {!message.content && (
-          <div className="absolute inset-x-0 bottom-0 flex justify-end bg-linear-to-t from-black/55 to-transparent px-2.5 pt-6 pb-1">
-            {meta}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex min-w-0 items-center gap-3 py-0.5">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-black/15">
-        {ring("size-10") ?? <FileText aria-hidden className="size-5" />}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p dir="auto" className="truncate text-sm font-medium">
-          {attachment.fileName}
-        </p>
-        <p className="text-xs text-bubble-out-foreground/70">
-          <span dir="ltr">{extensionLabel(attachment.fileName)}</span> · {formatFileSize(attachment.sizeBytes, locale)}
-        </p>
-      </div>
-      {!message.content && meta}
-    </div>
-  )
-}
-
 function Bubble({
   message,
   out,
@@ -250,6 +155,7 @@ function Bubble({
   highlighted,
   onAction,
   onLongPress,
+  onOpenImage,
 }: {
   message: DisplayMessage
   out: boolean
@@ -262,6 +168,7 @@ function Bubble({
   highlighted: boolean
   onAction: ActionHandler
   onLongPress: (target: ActionTarget) => void
+  onOpenImage: () => void
 }) {
   const t = useTranslations()
   const locale = useLocale()
@@ -287,15 +194,17 @@ function Bubble({
       />
     ) : null
 
-  const meta = (
+  const metaIn = (tone: string) => (
     <span className="float-end ms-3 mt-1.5">
-      <span dir={getDirection(locale)} className={cn("flex items-center gap-1 text-[11px] leading-4", muted)}>
+      <span dir={getDirection(locale)} className={cn("flex items-center gap-1 text-[11px] leading-4", tone)}>
         {message.isEdited && !message.isDeleted && <span>{t("chat.edited")}</span>}
         <time dateTime={message.createdAtUtc}>{formatTime(new Date(message.createdAtUtc), locale)}</time>
         {!message.isDeleted && tick}
       </span>
     </span>
   )
+  const meta = metaIn(muted)
+  const overlayMeta = metaIn("text-white/90")
 
   const body = (
     <div
@@ -326,22 +235,28 @@ function Bubble({
       ) : (
         <>
           {message.replyTo && <ReplyQuote reply={message.replyTo} out={out} />}
-          {isMedia && message.local && message.attachment ? (
-            <LocalAttachment message={message} attachment={message.attachment} meta={meta} />
-          ) : isMedia && (
-            <div className="min-w-0">
-              <p className="font-medium">
-                <span aria-hidden>📎 </span>
-                {t("chat.attachment")}
-              </p>
-              {message.attachment?.fileName && (
-                <p dir="auto" className={cn("truncate text-[13px]", muted)}>
-                  {message.attachment.fileName}
-                </p>
-              )}
-              {!message.content && meta}
-            </div>
-          )}
+          {isMedia &&
+            (message.local && message.attachment ? (
+              <LocalAttachment
+                message={message}
+                attachment={message.attachment}
+                meta={meta}
+                overlayMeta={overlayMeta}
+                onCancel={message.local.onCancel}
+                uploading={message.local.state === "sending"}
+              />
+            ) : message.type === "Image" && message.attachment ? (
+              <AttachmentImage
+                message={message}
+                attachment={message.attachment}
+                overlayMeta={overlayMeta}
+                onOpen={onOpenImage}
+              />
+            ) : message.type === "File" && message.attachment ? (
+              <AttachmentFile message={message} attachment={message.attachment} out={out} meta={meta} />
+            ) : (
+              <MediaPlaceholder voice={message.type === "Voice"} meta={meta} hasCaption={!!message.content} />
+            ))}
           {(message.content || !isMedia) && (
             <p dir="auto" className="whitespace-pre-wrap wrap-break-word">
               {message.content}
@@ -362,19 +277,24 @@ function Bubble({
 }
 
 function FailedNote({ local }: { local: LocalDelivery }) {
-  const t = useTranslations("common")
+  const t = useTranslations()
+  const action = "shrink-0 font-semibold underline-offset-2 hover:underline"
 
   return (
-    <p role="alert" className="flex max-w-[86%] items-center gap-1.5 self-end text-[12px] text-destructive">
+    <p role="alert" className="flex max-w-[86%] flex-wrap items-center gap-x-1.5 gap-y-0.5 self-end text-[12px] text-destructive">
       <CircleAlert aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0">{local.error}</span>
-      <button
-        type="button"
-        onClick={local.onRetry}
-        className="shrink-0 font-semibold text-brand-text underline-offset-2 hover:underline"
-      >
-        {t("retry")}
-      </button>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <button type="button" onClick={local.onRetry} className={cn(action, "text-brand-text")}>
+          {t("common.retry")}
+        </button>
+        <span aria-hidden className="text-muted-foreground">
+          ·
+        </span>
+        <button type="button" onClick={local.onRemove} className={cn(action, "text-muted-foreground")}>
+          {t("chat.remove")}
+        </button>
+      </span>
     </p>
   )
 }
@@ -443,6 +363,8 @@ export function MessageList({
   const locale = useLocale()
   const desktop = useDesktop()
   const [sheet, setSheet] = useState<ActionTarget | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
+  const viewed = viewing ? messages.find((message) => message.id === viewing) : undefined
   const scroller = useRef<HTMLDivElement>(null)
   const topSentinel = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -511,6 +433,7 @@ export function MessageList({
       if (pinned.current) element.scrollTop = element.scrollHeight
     })
     observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
     return () => observer.disconnect()
   }, [])
 
@@ -619,6 +542,7 @@ export function MessageList({
                           highlighted={sheet?.message.id === message.id}
                           onAction={onAction}
                           onLongPress={setSheet}
+                          onOpenImage={() => setViewing(message.id)}
                         />
                         {message.local?.state === "failed" && <FailedNote local={message.local} />}
                       </div>
@@ -632,6 +556,10 @@ export function MessageList({
         </div>
       </div>
       {!desktop && <MessageActionsDrawer target={sheet} onClose={() => setSheet(null)} onAction={onAction} />}
+      <ImageViewer
+        message={viewed && !viewed.isDeleted && viewed.attachment ? viewed : null}
+        onClose={() => setViewing(null)}
+      />
     </>
   )
 }

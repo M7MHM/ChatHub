@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Ban, BellOff, FileText, Image as ImageIcon, Mic, type LucideIcon } from "lucide-react"
+import { Ban, BellOff } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { TypingText } from "@/components/chats/typing-text"
 import { UserAvatar } from "@/components/user-avatar"
@@ -11,8 +11,7 @@ import { formatListTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { ConversationListItem, MessageType } from "@/types/api"
 
-const glyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: FileText, Voice: Mic }
-const mediaLabels = { Image: "photo", File: "file", Voice: "voice" } as const
+const mediaEmoji: Partial<Record<MessageType, string>> = { Image: "📷", File: "📎", Voice: "🎤" }
 
 function Preview({ item, myId, typists }: { item: ConversationListItem; myId: string; typists: readonly Typist[] }) {
   const t = useTranslations()
@@ -26,13 +25,17 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
     )
   if (!last) return <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
 
-  const Glyph = last.isDeleted ? Ban : glyphs[last.type]
+  const emoji = last.isDeleted ? undefined : mediaEmoji[last.type]
   const showPrefix = item.type === "Group" && last.type !== "System"
   const text = last.isDeleted
     ? t("chats.preview.deleted")
-    : last.type === "Image" || last.type === "File" || last.type === "Voice"
-      ? t(`chats.preview.${mediaLabels[last.type]}`)
-      : last.text
+    : last.type === "Image"
+      ? last.caption || t("chats.preview.photo")
+      : last.type === "File"
+        ? last.caption || last.fileName || t("chats.preview.file")
+        : last.type === "Voice"
+          ? t("chats.preview.voice")
+          : last.text
 
   return (
     <p className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">
@@ -44,7 +47,12 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
           })}
         </span>
       )}
-      {Glyph && <Glyph aria-hidden className="size-4 shrink-0" />}
+      {last.isDeleted && <Ban aria-hidden className="size-4 shrink-0" />}
+      {emoji && (
+        <span aria-hidden className="shrink-0">
+          {emoji}
+        </span>
+      )}
       <span dir="auto" className={cn("truncate", last.isDeleted && "italic")}>
         {text}
       </span>

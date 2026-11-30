@@ -8,10 +8,11 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query"
-import { deletePreview, editPreview, touchConversation } from "@/hooks/use-conversations"
+import { deletePreview, editPreview, enrichPreview, rememberMedia, touchConversation } from "@/hooks/use-conversations"
 import { cancelUpload, discardUploadedFile, ensureUploaded, forgetUpload, registerUpload } from "@/hooks/use-uploads"
 import { ApiError, api } from "@/lib/api"
 import type { AttachmentKind, PickedAttachment } from "@/lib/attachments"
+import { forgetFileUrl, moveImageSize, withStableUrl } from "@/lib/file-links"
 import { createLocalId } from "@/lib/local-id"
 import { resync } from "@/lib/query-sync"
 import type { CursorPage, MemberReadState, MessageResponse, ReplyPreview } from "@/types/api"
@@ -61,16 +62,22 @@ interface LocalEdit {
 
 const localEdits = new Map<string, LocalEdit>()
 const localDeletes = new Map<string, ChatMessage>()
+const refreshing = new Map<string, Promise<MessageResponse>>()
 let editTokens = 0
 
 export function useMessages(conversationId: string) {
+  const queryClient = useQueryClient()
   const query = useInfiniteQuery({
     queryKey: messagesKey(conversationId),
-    queryFn: ({ pageParam, signal }) =>
-      api<CursorPage<ChatMessage>>(endpoint(conversationId, "messages"), {
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await api<CursorPage<ChatMessage>>(endpoint(conversationId, "messages"), {
         query: { cursor: pageParam, pageSize: PAGE_SIZE },
         signal,
-      }),
+      })
+      page.items.forEach(rememberMedia)
+      enrichPreview(queryClient, conversationId)
+      return { ...page, items: page.items.map(withStableUrl) }
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : null),
   })
@@ -118,6 +125,7 @@ export function useSendMessage(conversationId: string) {
       }
     },
     onSuccess: (message, outgoing) => {
+      if (message.attachment) moveImageSize(outgoing.localId, message.attachment.fileId)
       insertMessage(queryClient, { ...message, localId: outgoing.localId })
       touchConversation(queryClient, conversationId, message)
       if (outgoing.attachment) release(outgoing.localId, outgoing.attachment)
@@ -172,13 +180,13 @@ export function useSendMessage(conversationId: string) {
     })
   }
 
-  function cancel(item: PendingMessage) {
+  function discard(item: PendingMessage) {
     cancelUpload(item.localId)
     drop(item)
     if (item.attachment) release(item.localId, item.attachment)
   }
 
-  return { pending, send, retry, cancel }
+  return { pending, send, retry, discard }
 }
 
 function release(localId: string, attachment: OutgoingAttachment) {
@@ -226,7 +234,9 @@ function withMessage(data: MessagePages | undefined, message: ChatMessage): Mess
 
 export function insertMessage(queryClient: QueryClient, message: ChatMessage) {
   const key = messagesKey(message.conversationId)
-  queryClient.setQueryData<MessagePages>(key, (data) => withMessage(data, withReplyText(data, message)))
+  const stable = withStableUrl(message)
+  rememberMedia(message)
+  queryClient.setQueryData<MessagePages>(key, (data) => withMessage(data, withReplyText(data, stable)))
   resync(queryClient, key)
 }
 
@@ -234,8 +244,9 @@ function cachedMessage(queryClient: QueryClient, conversationId: string, message
   return findMessage(queryClient.getQueryData<MessagePages>(messagesKey(conversationId)), messageId)
 }
 
-function writeMessage(queryClient: QueryClient, message: ChatMessage) {
-  const key = messagesKey(message.conversationId)
+function writeMessage(queryClient: QueryClient, written: ChatMessage) {
+  const key = messagesKey(written.conversationId)
+  const message = withStableUrl(written)
   queryClient.setQueryData<MessagePages>(key, (data) => {
     if (!data) return data
     const updated = withReplyText(data, message)
@@ -281,6 +292,21 @@ export function deleteMessage(queryClient: QueryClient, conversationId: string, 
   const removed = cachedMessage(queryClient, conversationId, messageId)
   markDeleted(queryClient, conversationId, messageId)
   return removed
+}
+
+export function refreshMessage(queryClient: QueryClient, message: MessageResponse) {
+  const running = refreshing.get(message.id)
+  if (running) return running
+
+  const request = api<MessageResponse>(messageEndpoint(message.id))
+    .then((fresh) => {
+      if (fresh.attachment) forgetFileUrl(fresh.attachment.fileId)
+      updateMessage(queryClient, fresh)
+      return fresh
+    })
+    .finally(() => refreshing.delete(message.id))
+  refreshing.set(message.id, request)
+  return request
 }
 
 export function replyPreviewOf(message: MessageResponse): ReplyPreview {
