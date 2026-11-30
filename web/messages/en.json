@@ -169,6 +169,32 @@
       "generic": "Not sent. Something went wrong."
     }
   },
+  "chatMenu": {
+    "title": "Chat options",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "clear": "Clear chat",
+    "block": "Block",
+    "unblock": "Unblock",
+    "cancel": "Cancel",
+    "clearTitle": "Clear this chat?",
+    "clearBody": "Messages are removed only for you.",
+    "clearConfirm": "Clear",
+    "blockTitle": "Block <bdi>{name}</bdi>?",
+    "blockBody": "Neither of you will be able to send messages in this chat until you unblock them.",
+    "blockConfirm": "Block",
+    "unblockTitle": "Unblock <bdi>{name}</bdi>?",
+    "unblockBody": "You'll be able to message each other again.",
+    "unblockConfirm": "Unblock",
+    "blockedBar": "You blocked this contact",
+    "errors": {
+      "mute": "{reason, select, network {Couldn't mute. Check your connection.} other {Couldn't mute this chat.}}",
+      "unmute": "{reason, select, network {Couldn't unmute. Check your connection.} other {Couldn't unmute this chat.}}",
+      "clear": "{reason, select, network {Couldn't clear the chat. Check your connection.} other {Couldn't clear this chat.}}",
+      "block": "{reason, select, network {Couldn't block. Check your connection.} other {Couldn't block this contact.}}",
+      "unblock": "{reason, select, network {Couldn't unblock. Check your connection.} other {Couldn't unblock this contact.}}"
+    }
+  },
   "nav": {
     "label": "Main navigation",
     "chats": "Chats",

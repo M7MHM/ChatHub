@@ -274,6 +274,14 @@ function markDeleted(queryClient: QueryClient, conversationId: string, messageId
   resync(queryClient, key)
 }
 
+export function clearMessages(queryClient: QueryClient, conversationId: string) {
+  const key = messagesKey(conversationId)
+  queryClient.setQueryData<MessagePages>(key, (data) =>
+    data ? { pages: [{ items: [], nextCursor: null, hasMore: false }], pageParams: [null] } : data,
+  )
+  resync(queryClient, key)
+}
+
 export function updateMessage(queryClient: QueryClient, message: MessageResponse) {
   const local = localEdits.get(message.id)
   if (local) {

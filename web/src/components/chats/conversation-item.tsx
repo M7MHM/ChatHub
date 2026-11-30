@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Ban, BellOff } from "lucide-react"
+import { Ban, BellOff, Image as ImageIcon, Mic, Paperclip, type LucideIcon } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { TypingText } from "@/components/chats/typing-text"
 import { UserAvatar } from "@/components/user-avatar"
@@ -11,7 +11,7 @@ import { formatListTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { ConversationListItem, MessageType } from "@/types/api"
 
-const mediaEmoji: Partial<Record<MessageType, string>> = { Image: "📷", File: "📎", Voice: "🎤" }
+const mediaGlyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: Paperclip, Voice: Mic }
 
 function Preview({ item, myId, typists }: { item: ConversationListItem; myId: string; typists: readonly Typist[] }) {
   const t = useTranslations()
@@ -25,7 +25,7 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
     )
   if (!last) return <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
 
-  const emoji = last.isDeleted ? undefined : mediaEmoji[last.type]
+  const Glyph = last.isDeleted ? Ban : mediaGlyphs[last.type]
   const showPrefix = item.type === "Group" && last.type !== "System"
   const text = last.isDeleted
     ? t("chats.preview.deleted")
@@ -47,12 +47,7 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
           })}
         </span>
       )}
-      {last.isDeleted && <Ban aria-hidden className="size-4 shrink-0" />}
-      {emoji && (
-        <span aria-hidden className="shrink-0">
-          {emoji}
-        </span>
-      )}
+      {Glyph && <Glyph aria-hidden className="size-4 shrink-0" />}
       <span dir="auto" className={cn("truncate", last.isDeleted && "italic")}>
         {text}
       </span>

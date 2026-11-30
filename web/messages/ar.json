@@ -169,6 +169,32 @@
       "generic": "لم تُرسل. حدث خطأ ما."
     }
   },
+  "chatMenu": {
+    "title": "خيارات المحادثة",
+    "mute": "كتم",
+    "unmute": "إلغاء الكتم",
+    "clear": "مسح المحادثة",
+    "block": "حظر",
+    "unblock": "إلغاء الحظر",
+    "cancel": "إلغاء",
+    "clearTitle": "مسح هذه المحادثة؟",
+    "clearBody": "ستُحذف الرسائل لديك فقط.",
+    "clearConfirm": "مسح",
+    "blockTitle": "حظر <bdi>{name}</bdi>؟",
+    "blockBody": "لن يتمكن أيٌّ منكما من إرسال رسائل في هذه المحادثة حتى تلغي الحظر.",
+    "blockConfirm": "حظر",
+    "unblockTitle": "إلغاء حظر <bdi>{name}</bdi>؟",
+    "unblockBody": "ستتمكنان من مراسلة بعضكما مرة أخرى.",
+    "unblockConfirm": "إلغاء الحظر",
+    "blockedBar": "لقد حظرت جهة الاتصال هذه",
+    "errors": {
+      "mute": "{reason, select, network {تعذّر الكتم. تحقّق من اتصالك.} other {تعذّر كتم هذه المحادثة.}}",
+      "unmute": "{reason, select, network {تعذّر إلغاء الكتم. تحقّق من اتصالك.} other {تعذّر إلغاء كتم هذه المحادثة.}}",
+      "clear": "{reason, select, network {تعذّر مسح المحادثة. تحقّق من اتصالك.} other {تعذّر مسح هذه المحادثة.}}",
+      "block": "{reason, select, network {تعذّر الحظر. تحقّق من اتصالك.} other {تعذّر حظر جهة الاتصال هذه.}}",
+      "unblock": "{reason, select, network {تعذّر إلغاء الحظر. تحقّق من اتصالك.} other {تعذّر إلغاء حظر جهة الاتصال هذه.}}"
+    }
+  },
   "nav": {
     "label": "التنقل الرئيسي",
     "chats": "المحادثات",

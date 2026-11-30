@@ -205,6 +205,22 @@ export function upsertConversation(queryClient: QueryClient, item: ConversationL
   saveList(queryClient, { ...data, pages: [{ ...first, items: [item, ...first.items] }, ...rest] })
 }
 
+export function setMuted(queryClient: QueryClient, conversationId: string, muted: boolean) {
+  const data = listOf(queryClient)
+  const item = data && findItem(data, conversationId)
+  const details = queryClient.getQueryData<ConversationDetailsResponse>(detailsKey(conversationId))
+  const previous = item?.isMuted ?? details?.isMuted ?? !muted
+  if (data && item && item.isMuted !== muted) replaceItem(queryClient, data, conversationId, (entry) => ({ ...entry, isMuted: muted }))
+  if (details && details.isMuted !== muted) queryClient.setQueryData(detailsKey(conversationId), { ...details, isMuted: muted })
+  return previous
+}
+
+export function clearPreview(queryClient: QueryClient, conversationId: string) {
+  const data = listOf(queryClient)
+  if (!data || !findItem(data, conversationId)) return
+  replaceItem(queryClient, data, conversationId, (item) => ({ ...item, lastMessage: null, unreadCount: 0 }))
+}
+
 export function clearUnread(queryClient: QueryClient, conversationId: string) {
   const data = listOf(queryClient)
   if (!data || !findItem(data, conversationId)?.unreadCount) return

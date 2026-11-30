@@ -36,6 +36,17 @@ export interface MeResponse {
   createdAtUtc: string;
 }
 
+export interface UserProfileResponse {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  isOnline: boolean;
+  lastSeenUtc: string | null;
+  isBlockedByMe: boolean;
+}
+
 export interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAtUtc: string;

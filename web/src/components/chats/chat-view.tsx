@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, EllipsisVertical, Trash2, Upload } from "lucide-react"
+import { ArrowLeft, Ban, Trash2, Upload } from "lucide-react"
 import { useParams } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
 import { toast } from "sonner"
@@ -26,6 +26,8 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clearUnread, useConversationDetails, useConversations } from "@/hooks/use-conversations"
+import { ChatConfirmDialog, ChatMenu, type ConfirmKind } from "@/components/chats/chat-menu"
+import { useBlockedByMe, useChatSettings, type ChatSettingsAction } from "@/hooks/use-chat-settings"
 import { useDesktop } from "@/hooks/use-desktop"
 import { useOpenChat } from "@/hooks/use-live-updates"
 import { useMe } from "@/hooks/use-me"
@@ -172,6 +174,20 @@ export function ChatView() {
     !item && details.error instanceof ApiError && (details.error.status === 404 || details.error.status === 403)
   const failed = !item && details.isError && !missing
   const myId = me?.id ?? ""
+  const otherUserId = header?.type === "Direct" ? (header.otherUser?.id ?? null) : null
+  const blocked = useBlockedByMe(otherUserId)
+  const muted = item?.isMuted ?? details.data?.isMuted ?? false
+  const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
+  const runSetting = useChatSettings(id, otherUserId, (action, error) => {
+    toast.error(t(`chatMenu.errors.${action}`, { reason: actionErrorReason(error) }))
+  })
+  const menuActions: ChatSettingsAction[] = [muted ? "unmute" : "mute", "clear"]
+  if (otherUserId) menuActions.push(blocked ? "unblock" : "block")
+
+  function chooseSetting(action: ChatSettingsAction) {
+    if (action === "mute" || action === "unmute") runSetting(action)
+    else setConfirm(action)
+  }
 
   const newestIncoming = history.messages.findLast((message) => message.sender.id !== myId)?.id ?? null
 
@@ -284,7 +300,7 @@ export function ChatView() {
     setAttachment({ ...checked, previewUrl: checked.kind === "Image" ? URL.createObjectURL(checked.file) : null })
   }
 
-  const canDrop = desktop && header !== null && activeMode?.kind !== "edit"
+  const canDrop = desktop && header !== null && activeMode?.kind !== "edit" && !blocked
 
   function onDragEnter(event: DragEvent) {
     if (!canDrop || !hasFiles(event)) return
@@ -367,9 +383,7 @@ export function ChatView() {
             </>
           )
         )}
-        <Button variant="ghost" size="icon" aria-label={t("chat.menu")} className="ms-auto">
-          <EllipsisVertical />
-        </Button>
+        {header && <ChatMenu actions={menuActions} onChoose={chooseSetting} />}
       </header>
       <ConnectingBar className="md:hidden" />
 
@@ -433,20 +447,39 @@ export function ChatView() {
                 onAction={onAction}
               />
             )}
-            <Composer
-              mode={activeMode}
-              myId={myId}
-              attachment={attachment}
-              onSend={send}
-              onTyping={typingSignal.typed}
-              onCancelMode={() => setMode(null)}
-              onEditLast={editLast}
-              onAttach={attach}
-              onRemoveAttachment={() => setAttachment(null)}
-            />
+            {blocked ? (
+              <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t bg-header p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                  <Ban aria-hidden className="size-4 shrink-0" />
+                  {t("chatMenu.blockedBar")}
+                </p>
+                <Button variant="outline" onClick={() => setConfirm("unblock")}>
+                  {t("chatMenu.unblock")}
+                </Button>
+              </div>
+            ) : (
+              <Composer
+                mode={activeMode}
+                myId={myId}
+                attachment={attachment}
+                onSend={send}
+                onTyping={typingSignal.typed}
+                onCancelMode={() => setMode(null)}
+                onEditLast={editLast}
+                onAttach={attach}
+                onRemoveAttachment={() => setAttachment(null)}
+              />
+            )}
           </>
         )}
       </div>
+
+      <ChatConfirmDialog
+        kind={confirm}
+        name={header?.title ?? ""}
+        onConfirm={(kind) => runSetting(kind)}
+        onClose={() => setConfirm(null)}
+      />
 
       <AlertDialog
         open={deleting !== null}
