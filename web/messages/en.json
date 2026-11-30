@@ -1,7 +1,8 @@
 {
   "common": {
     "appName": "ChatHub",
-    "retry": "Retry"
+    "retry": "Retry",
+    "notifications": "Notifications"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -106,10 +107,33 @@
     "olderError": "Couldn't load older messages.",
     "attachment": "Attachment",
     "replyUnavailable": "Original message unavailable",
+    "actions": {
+      "menu": "Message options",
+      "title": "Message actions",
+      "reply": "Reply",
+      "copy": "Copy",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy the message.",
+    "editing": "Editing message",
+    "cancelReply": "Cancel reply",
+    "cancelEdit": "Cancel editing",
+    "save": "Save",
+    "deleteDialog": {
+      "title": "Delete for everyone?",
+      "body": "This message will be deleted for everyone in this chat.",
+      "confirm": "Delete",
+      "cancel": "Cancel"
+    },
+    "editFailed": "{reason, select, network {Couldn't edit. Check your connection.} gone {Couldn't edit: this message no longer exists.} notMember {Couldn't edit: you're no longer a member of this chat.} other {Couldn't edit the message.}}",
+    "deleteFailed": "{reason, select, network {Couldn't delete. Check your connection.} gone {Couldn't delete: this message no longer exists.} notMember {Couldn't delete: you're no longer a member of this chat.} other {Couldn't delete the message.}}",
     "sendErrors": {
       "blocked": "Not sent: one of you blocked the other.",
       "notMember": "Not sent: you're no longer a member of this chat.",
       "notFound": "Not sent: this chat no longer exists.",
+      "replyMissing": "Not sent: the message you replied to is no longer available.",
       "guestRestricted": "Not sent: guest accounts can't do this.",
       "invalid": "Not sent: this message can't be sent.",
       "network": "Not sent. Check your connection.",

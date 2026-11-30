@@ -161,7 +161,7 @@ export function deletePreview(queryClient: QueryClient, conversationId: string, 
   if (!data || !current) return
 
   const last = current.lastMessage
-  if (last?.messageId === messageId) {
+  if (last?.messageId === messageId && !last.isDeleted) {
     replaceItem(queryClient, data, conversationId, (item) => ({
       ...item,
       lastMessage: { ...last, isDeleted: true, text: "" },

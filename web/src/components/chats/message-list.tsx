@@ -1,8 +1,19 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Ban, Check, CheckCheck, CircleAlert, Clock3 } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
+import {
+  MessageActionsDrawer,
+  MessageContextMenu,
+  MessageMenuButton,
+  actionsFor,
+  useDesktop,
+  useLongPress,
+  type ActionHandler,
+  type ActionTarget,
+  type MessageAction,
+} from "@/components/chats/message-actions"
 import { avatarTextColor } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -74,6 +85,17 @@ function groupByDay(messages: DisplayMessage[], myId: string): Day[] {
 
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
+function jumpTo(messageId: string) {
+  const target = document.getElementById(`message-${messageId}`)
+  if (!target) return
+  target.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" })
+  target.classList.remove("animate-flash")
+  requestAnimationFrame(() => {
+    target.classList.add("animate-flash")
+    target.addEventListener("animationend", () => target.classList.remove("animate-flash"), { once: true })
+  })
+}
+
 function ReplyQuote({ reply, out }: { reply: ReplyPreview; out: boolean }) {
   const t = useTranslations()
   const media = mediaLabels[reply.type]
@@ -89,11 +111,7 @@ function ReplyQuote({ reply, out }: { reply: ReplyPreview; out: boolean }) {
   return (
     <button
       type="button"
-      onClick={() =>
-        document
-          .getElementById(`message-${reply.messageId}`)
-          ?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" })
-      }
+      onClick={() => jumpTo(reply.messageId)}
       className={cn(
         "mb-1.5 flex w-full min-w-0 flex-col rounded-lg border-s-[3px] px-2.5 py-1.5 text-start",
         out ? "border-bubble-out-foreground/70 bg-black/15" : "border-brand-text bg-foreground/5",
@@ -123,6 +141,11 @@ function Bubble({
   last,
   isGroup,
   status,
+  actions,
+  desktop,
+  highlighted,
+  onAction,
+  onLongPress,
 }: {
   message: DisplayMessage
   out: boolean
@@ -130,11 +153,20 @@ function Bubble({
   last: boolean
   isGroup: boolean
   status: Status | null
+  actions: MessageAction[]
+  desktop: boolean
+  highlighted: boolean
+  onAction: ActionHandler
+  onLongPress: (target: ActionTarget) => void
 }) {
   const t = useTranslations()
   const locale = useLocale()
   const muted = out ? "text-bubble-out-foreground/70" : "text-muted-foreground"
   const isMedia = mediaLabels[message.type] !== undefined
+  const target: ActionTarget | null = actions.length > 0 ? { message, actions } : null
+  const press = useLongPress(() => {
+    if (target) onLongPress(target)
+  }, !desktop && target !== null)
 
   const tick =
     status === "sending" ? (
@@ -161,17 +193,21 @@ function Bubble({
     </span>
   )
 
-  return (
+  const body = (
     <div
       id={`message-${message.id}`}
       data-message-id={message.id}
+      {...press}
       className={cn(
-        "max-w-[86%] min-w-0 rounded-2xl px-3 pt-2 pb-1.5 text-[15px]/[1.5] shadow-elev md:max-w-[min(560px,78%)]",
+        "group/bubble relative max-w-[86%] min-w-0 rounded-2xl px-3 pt-2 pb-1.5 text-[15px]/[1.5] shadow-elev md:max-w-[min(560px,78%)]",
         out ? "self-end bg-bubble-out text-bubble-out-foreground" : "self-start bg-bubble-in text-bubble-in-foreground",
         last && (out ? "rounded-ee-md" : "rounded-es-md"),
         message.local?.state === "failed" && "outline-2 outline-offset-2 outline-destructive",
+        target && "max-md:select-none max-md:[-webkit-touch-callout:none]",
+        highlighted && "z-60 outline-2 outline-offset-2 outline-brand-text",
       )}
     >
+      {desktop && target && <MessageMenuButton target={target} onAction={onAction} out={out} />}
       {isGroup && !out && first && (
         <p dir="auto" className={cn("mb-0.5 truncate text-[13px] font-semibold", avatarTextColor(message.sender.id))}>
           {message.sender.displayName}
@@ -209,6 +245,13 @@ function Bubble({
         </>
       )}
     </div>
+  )
+
+  if (!desktop || !target) return body
+  return (
+    <MessageContextMenu target={target} onAction={onAction}>
+      {body}
+    </MessageContextMenu>
   )
 }
 
@@ -274,6 +317,7 @@ export function MessageList({
   onLoadOlder,
   onIncomingVisible,
   onPinnedChange,
+  onAction,
 }: {
   messages: DisplayMessage[]
   readState: MemberReadState[]
@@ -287,9 +331,12 @@ export function MessageList({
   onLoadOlder: () => void
   onIncomingVisible: (messageId: string) => void
   onPinnedChange?: (pinned: boolean) => void
+  onAction: ActionHandler
 }) {
   const t = useTranslations()
   const locale = useLocale()
+  const desktop = useDesktop()
+  const [sheet, setSheet] = useState<ActionTarget | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const topSentinel = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -407,70 +454,78 @@ export function MessageList({
   }
 
   return (
-    <div
-      ref={scroller}
-      onScroll={onScroll}
-      role="log"
-      aria-label={t("chat.messages")}
-      className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain"
-    >
-      <div className="flex min-h-full flex-col justify-end px-[clamp(16px,5vw,64px)] pt-6 pb-4">
-        <div ref={topSentinel} aria-hidden className="h-px shrink-0" />
-        {loadingOlder && (
-          <div aria-hidden className="flex flex-col gap-2 pb-3">
-            <Skeleton className="h-10 w-2/5 rounded-2xl bg-bubble-in" />
-            <Skeleton className="h-10 w-1/3 self-end rounded-2xl bg-bubble-in" />
-          </div>
-        )}
-        {olderFailed && (
-          <div role="alert" className="flex flex-col items-center gap-2 pb-3 text-center">
-            <p className="text-sm text-muted-foreground">{t("chat.olderError")}</p>
-            <Button variant="outline" onClick={() => loadOlder.current()}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        )}
-        {messages.length === 0 && !typing && (
-          <p className="self-center text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
-        )}
-        {groupByDay(messages, myId).map((day) => (
-          <div key={day.key} className="flex flex-col">
-            <p className="my-3 self-center rounded-full bg-header px-3.5 py-1.5 text-xs text-muted-foreground shadow-elev">
-              {formatDayLabel(day.date, now, locale)}
-            </p>
-            {day.runs.map((run) =>
-              run.system ? (
-                <p
-                  key={run.messages[0].id}
-                  id={`message-${run.messages[0].id}`}
-                  data-message-id={run.messages[0].id}
-                  dir="auto"
-                  className="mb-2.5 max-w-[85%] self-center rounded-full bg-header px-3.5 py-1.5 text-center text-xs text-muted-foreground shadow-elev"
-                >
-                  {run.messages[0].content}
-                </p>
-              ) : (
-                <div key={run.messages[0].id} className="mb-2.5 flex flex-col gap-1">
-                  {run.messages.map((message, index) => (
-                    <div key={message.local ? `local-${message.id}` : message.id} className="contents">
-                      <Bubble
-                        message={message}
-                        out={run.out}
-                        first={index === 0}
-                        last={index === run.messages.length - 1}
-                        isGroup={isGroup}
-                        status={run.out ? statusOf(message, readState, myId) : null}
-                      />
-                      {message.local?.state === "failed" && <FailedNote local={message.local} />}
-                    </div>
-                  ))}
-                </div>
-              ),
-            )}
-          </div>
-        ))}
-        {typing && <TypingBubble />}
+    <>
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        role="log"
+        aria-label={t("chat.messages")}
+        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <div className="flex min-h-full flex-col justify-end px-[clamp(16px,5vw,64px)] pt-6 pb-4">
+          <div ref={topSentinel} aria-hidden className="h-px shrink-0" />
+          {loadingOlder && (
+            <div aria-hidden className="flex flex-col gap-2 pb-3">
+              <Skeleton className="h-10 w-2/5 rounded-2xl bg-bubble-in" />
+              <Skeleton className="h-10 w-1/3 self-end rounded-2xl bg-bubble-in" />
+            </div>
+          )}
+          {olderFailed && (
+            <div role="alert" className="flex flex-col items-center gap-2 pb-3 text-center">
+              <p className="text-sm text-muted-foreground">{t("chat.olderError")}</p>
+              <Button variant="outline" onClick={() => loadOlder.current()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          )}
+          {messages.length === 0 && !typing && (
+            <p className="self-center text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
+          )}
+          {groupByDay(messages, myId).map((day) => (
+            <div key={day.key} className="flex flex-col">
+              <p className="my-3 self-center rounded-full bg-header px-3.5 py-1.5 text-xs text-muted-foreground shadow-elev">
+                {formatDayLabel(day.date, now, locale)}
+              </p>
+              {day.runs.map((run) =>
+                run.system ? (
+                  <p
+                    key={run.messages[0].id}
+                    id={`message-${run.messages[0].id}`}
+                    data-message-id={run.messages[0].id}
+                    dir="auto"
+                    className="mb-2.5 max-w-[85%] self-center rounded-full bg-header px-3.5 py-1.5 text-center text-xs text-muted-foreground shadow-elev"
+                  >
+                    {run.messages[0].content}
+                  </p>
+                ) : (
+                  <div key={run.messages[0].id} className="mb-2.5 flex flex-col gap-1">
+                    {run.messages.map((message, index) => (
+                      <div key={message.local ? `local-${message.id}` : message.id} className="contents">
+                        <Bubble
+                          message={message}
+                          out={run.out}
+                          first={index === 0}
+                          last={index === run.messages.length - 1}
+                          isGroup={isGroup}
+                          status={run.out ? statusOf(message, readState, myId) : null}
+                          actions={actionsFor(message, myId)}
+                          desktop={desktop}
+                          highlighted={sheet?.message.id === message.id}
+                          onAction={onAction}
+                          onLongPress={setSheet}
+                        />
+                        {message.local?.state === "failed" && <FailedNote local={message.local} />}
+                      </div>
+                    ))}
+                  </div>
+                ),
+              )}
+            </div>
+          ))}
+          {typing && <TypingBubble />}
+        </div>
       </div>
-    </div>
+      {!desktop && <MessageActionsDrawer target={sheet} onClose={() => setSheet(null)} onAction={onAction} />}
+    </>
   )
 }

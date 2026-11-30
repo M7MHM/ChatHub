@@ -62,6 +62,7 @@
 
   --animate-pop: pop 0.18s ease-out;
   --animate-blink: blink 1.2s infinite ease-in-out;
+  --animate-flash: flash 1.6s ease-out;
 }
 
 :root {
@@ -204,6 +205,10 @@
 
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
 @keyframes blink { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+@keyframes flash {
+  0%, 45% { outline: 3px solid var(--brand-text); outline-offset: 3px; }
+  100% { outline: 3px solid transparent; outline-offset: 3px; }
+}
 
 @theme {
   --color-avatar-1: #7b3ff2;

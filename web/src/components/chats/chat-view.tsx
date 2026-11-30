@@ -1,28 +1,48 @@
 "use client"
 
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, EllipsisVertical } from "lucide-react"
+import { ArrowLeft, EllipsisVertical, Trash2 } from "lucide-react"
 import { useParams } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
+import { toast } from "sonner"
 import { useBackToList } from "@/components/chats/chats-section"
-import { Composer } from "@/components/chats/composer"
+import { Composer, type ComposerMode } from "@/components/chats/composer"
 import { ConnectingBar } from "@/components/connecting-bar"
+import type { MessageAction } from "@/components/chats/message-actions"
 import { MessageList, MessagesSkeleton, type DisplayMessage } from "@/components/chats/message-list"
 import { TypingText } from "@/components/chats/typing-text"
 import { UserAvatar } from "@/components/user-avatar"
-import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clearUnread, useConversationDetails, useConversations } from "@/hooks/use-conversations"
 import { useOpenChat } from "@/hooks/use-live-updates"
 import { useMe } from "@/hooks/use-me"
-import { markPointer, useMessages, useReadState, useSendMessage } from "@/hooks/use-messages"
+import {
+  markPointer,
+  replyPreviewOf,
+  useDeleteMessage,
+  useEditMessage,
+  useMessages,
+  useReadState,
+  useSendMessage,
+} from "@/hooks/use-messages"
 import { useNow } from "@/hooks/use-now"
 import { useTypingSignal, useTypists, type Typist } from "@/hooks/use-typing"
 import { ApiError } from "@/lib/api"
-import { sendErrorKey } from "@/lib/chat-errors"
+import { actionErrorReason, sendErrorKey } from "@/lib/chat-errors"
 import { daysBetween, formatDate, formatTime } from "@/lib/format"
-import type { ConversationType, UserSummary } from "@/types/api"
+import type { ConversationType, MessageResponse, UserSummary } from "@/types/api"
 
 interface Header {
   type: ConversationType
@@ -96,6 +116,14 @@ export function ChatView() {
   const outbox = useSendMessage(id)
   const typists = useTypists(id)
   const typingSignal = useTypingSignal(id)
+  const [mode, setMode] = useState<ComposerMode | null>(null)
+  const [deleting, setDeleting] = useState<MessageResponse | null>(null)
+  const editMessage = useEditMessage(id, (error) => {
+    toast.error(t("chat.editFailed", { reason: actionErrorReason(error) }))
+  })
+  const deleteMessage = useDeleteMessage(id, (error) => {
+    toast.error(t("chat.deleteFailed", { reason: actionErrorReason(error) }))
+  })
   const deliveredSent = useRef(false)
   const readSentFor = useRef<string | null>(null)
   const atBottom = useRef(true)
@@ -165,7 +193,7 @@ export function ChatView() {
           type: "Text",
           content: entry.content,
           attachment: null,
-          replyTo: null,
+          replyTo: entry.replyTo,
           isEdited: false,
           isDeleted: false,
           createdAtUtc: entry.createdAtUtc,
@@ -178,9 +206,47 @@ export function ChatView() {
         }))
     : []
 
+  const modeTarget = mode ? (history.messages.find((message) => message.id === mode.message.id) ?? mode.message) : null
+  const activeMode: ComposerMode | null =
+    mode && modeTarget && !(mode.kind === "edit" && modeTarget.isDeleted)
+      ? { kind: mode.kind, message: modeTarget }
+      : null
+
   function send(content: string) {
+    if (activeMode?.kind === "edit") {
+      const target = activeMode.message
+      setMode(null)
+      if (content !== target.content) editMessage.mutate({ message: target, content })
+      return
+    }
     typingSignal.sent()
-    if (me) outbox.send(content)
+    const replyTo = activeMode?.kind === "reply" ? replyPreviewOf(activeMode.message) : null
+    setMode(null)
+    if (me) outbox.send(content, replyTo)
+  }
+
+  function editLast() {
+    if (!myId) return false
+    const last = history.messages.findLast(
+      (message) => message.sender.id === myId && message.type === "Text" && !message.isDeleted,
+    )
+    if (!last) return false
+    setMode({ kind: "edit", message: last })
+    return true
+  }
+
+  function copy(text: string) {
+    const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("Clipboard unavailable."))
+    written.then(
+      () => toast.success(t("chat.copied")),
+      () => toast.error(t("chat.copyFailed")),
+    )
+  }
+
+  function onAction(action: MessageAction, message: DisplayMessage) {
+    if (action === "reply" || action === "edit") setMode({ kind: action, message })
+    else if (action === "delete") setDeleting(message)
+    else copy(message.content ?? "")
   }
 
   return (
@@ -256,12 +322,48 @@ export function ChatView() {
                 onPinnedChange={(pinned) => {
                   atBottom.current = pinned
                 }}
+                onAction={onAction}
               />
             )}
-            <Composer onSend={send} onTyping={typingSignal.typed} />
+            <Composer
+              mode={activeMode}
+              myId={myId}
+              onSend={send}
+              onTyping={typingSignal.typed}
+              onCancelMode={() => setMode(null)}
+              onEditLast={editLast}
+            />
           </>
         )}
       </div>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <span className="flex size-12 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+            <Trash2 className="size-6" />
+          </span>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("chat.deleteDialog.title")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("chat.deleteDialog.body")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("chat.deleteDialog.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                if (deleting) deleteMessage.mutate(deleting)
+              }}
+            >
+              {t("chat.deleteDialog.confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

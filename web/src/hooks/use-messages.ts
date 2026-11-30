@@ -8,11 +8,11 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query"
-import { touchConversation } from "@/hooks/use-conversations"
+import { deletePreview, editPreview, touchConversation } from "@/hooks/use-conversations"
 import { api } from "@/lib/api"
 import { createLocalId } from "@/lib/local-id"
 import { resync } from "@/lib/query-sync"
-import type { CursorPage, MemberReadState, MessageResponse } from "@/types/api"
+import type { CursorPage, MemberReadState, MessageResponse, ReplyPreview } from "@/types/api"
 
 const PAGE_SIZE = 30
 const REPLY_PREVIEW_LENGTH = 100
@@ -25,6 +25,7 @@ interface Outgoing {
   localId: string
   content: string
   createdAtUtc: string
+  replyTo: ReplyPreview | null
 }
 
 export interface PendingMessage extends Outgoing {
@@ -36,8 +37,20 @@ export interface PendingMessage extends Outgoing {
 const messagesKey = (conversationId: string) => ["messages", conversationId] as const
 const readStateKey = (conversationId: string) => ["read-state", conversationId] as const
 const sendKey = (conversationId: string) => ["send-message", conversationId] as const
+const editKey = (conversationId: string) => ["edit-message", conversationId] as const
+const deleteKey = (conversationId: string) => ["delete-message", conversationId] as const
 const endpoint = (conversationId: string, action: string) =>
   `/api/conversations/${encodeURIComponent(conversationId)}/${action}`
+const messageEndpoint = (messageId: string) => `/api/messages/${encodeURIComponent(messageId)}`
+
+interface LocalEdit {
+  token: number
+  base: ChatMessage
+}
+
+const localEdits = new Map<string, LocalEdit>()
+const localDeletes = new Map<string, ChatMessage>()
+let editTokens = 0
 
 export function useMessages(conversationId: string) {
   const query = useInfiniteQuery({
@@ -79,7 +92,12 @@ export function useSendMessage(conversationId: string) {
     mutationFn: (outgoing: Outgoing) =>
       api<MessageResponse>(endpoint(conversationId, "messages"), {
         method: "POST",
-        body: { type: "Text", content: outgoing.content, attachmentFileId: null, replyToMessageId: null },
+        body: {
+          type: "Text",
+          content: outgoing.content,
+          attachmentFileId: null,
+          replyToMessageId: outgoing.replyTo?.messageId ?? null,
+        },
       }),
     onSuccess: (message, outgoing) => {
       insertMessage(queryClient, { ...message, localId: outgoing.localId })
@@ -100,15 +118,20 @@ export function useSendMessage(conversationId: string) {
     }),
   })
 
-  function send(content: string) {
-    mutation.mutate({ localId: createLocalId(), content, createdAtUtc: new Date().toISOString() })
+  function send(content: string, replyTo: ReplyPreview | null = null) {
+    mutation.mutate({ localId: createLocalId(), content, createdAtUtc: new Date().toISOString(), replyTo })
   }
 
   function retry(item: PendingMessage) {
     const cache = queryClient.getMutationCache()
     const failed = cache.getAll().find((entry) => entry.mutationId === item.mutationId)
     if (failed) cache.remove(failed)
-    mutation.mutate({ localId: item.localId, content: item.content, createdAtUtc: new Date().toISOString() })
+    mutation.mutate({
+      localId: item.localId,
+      content: item.content,
+      createdAtUtc: new Date().toISOString(),
+      replyTo: item.replyTo,
+    })
   }
 
   return { pending, send, retry }
@@ -158,24 +181,27 @@ export function insertMessage(queryClient: QueryClient, message: ChatMessage) {
   resync(queryClient, key)
 }
 
-export function updateMessage(queryClient: QueryClient, message: MessageResponse) {
+function cachedMessage(queryClient: QueryClient, conversationId: string, messageId: string) {
+  return findMessage(queryClient.getQueryData<MessagePages>(messagesKey(conversationId)), messageId)
+}
+
+function writeMessage(queryClient: QueryClient, message: ChatMessage) {
   const key = messagesKey(message.conversationId)
   queryClient.setQueryData<MessagePages>(key, (data) => {
     if (!data) return data
     const updated = withReplyText(data, message)
     return mapMessages(data, (item) => {
       if (item.id === message.id) return { ...updated, localId: item.localId }
-      if (item.replyTo?.messageId === message.id && item.replyTo.text !== null)
-        return { ...item, replyTo: { ...item.replyTo, text: replyText(message) } }
-      return item
+      if (item.replyTo?.messageId !== message.id) return item
+      const text = item.replyTo.text === null ? null : replyText(message)
+      return { ...item, replyTo: { ...item.replyTo, text, isDeleted: message.isDeleted } }
     })
   })
   resync(queryClient, key)
 }
 
-export function deleteMessage(queryClient: QueryClient, conversationId: string, messageId: string) {
+function markDeleted(queryClient: QueryClient, conversationId: string, messageId: string) {
   const key = messagesKey(conversationId)
-  const removed = findMessage(queryClient.getQueryData<MessagePages>(key), messageId)
   queryClient.setQueryData<MessagePages>(key, (data) =>
     data
       ? mapMessages(data, (item) => {
@@ -186,7 +212,107 @@ export function deleteMessage(queryClient: QueryClient, conversationId: string, 
       : data,
   )
   resync(queryClient, key)
+}
+
+export function updateMessage(queryClient: QueryClient, message: MessageResponse) {
+  const local = localEdits.get(message.id)
+  if (local) {
+    local.base = message
+    return false
+  }
+  if (localDeletes.has(message.id)) return false
+  if (cachedMessage(queryClient, message.conversationId, message.id)?.isDeleted && !message.isDeleted) return false
+  writeMessage(queryClient, message)
+  return true
+}
+
+export function deleteMessage(queryClient: QueryClient, conversationId: string, messageId: string) {
+  localEdits.delete(messageId)
+  localDeletes.delete(messageId)
+  const removed = cachedMessage(queryClient, conversationId, messageId)
+  markDeleted(queryClient, conversationId, messageId)
   return removed
+}
+
+export function replyPreviewOf(message: MessageResponse): ReplyPreview {
+  return {
+    messageId: message.id,
+    senderName: message.sender.displayName,
+    text: replyText(message),
+    type: message.type,
+    isDeleted: message.isDeleted,
+  }
+}
+
+interface EditVariables {
+  message: MessageResponse
+  content: string
+}
+
+export function useEditMessage(conversationId: string, onError: (error: unknown) => void) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationKey: editKey(conversationId),
+    mutationFn: ({ message, content }: EditVariables) =>
+      api<MessageResponse>(messageEndpoint(message.id), { method: "PUT", body: { content } }),
+    onMutate: ({ message, content }) => {
+      const current = cachedMessage(queryClient, conversationId, message.id) ?? message
+      editTokens += 1
+      const token = editTokens
+      localEdits.set(message.id, { token, base: localEdits.get(message.id)?.base ?? current })
+      const optimistic = { ...current, content, isEdited: true, editedAtUtc: new Date().toISOString() }
+      writeMessage(queryClient, optimistic)
+      editPreview(queryClient, optimistic)
+      return token
+    },
+    onSuccess: (response, { message }, token) => {
+      const local = localEdits.get(message.id)
+      if (!local) return
+      if (local.token !== token) {
+        local.base = response
+        return
+      }
+      localEdits.delete(message.id)
+      writeMessage(queryClient, response)
+      editPreview(queryClient, response)
+    },
+    onError: (error, { message }, token) => {
+      const local = localEdits.get(message.id)
+      if (local && local.token === token) {
+        localEdits.delete(message.id)
+        writeMessage(queryClient, local.base)
+        editPreview(queryClient, local.base)
+      }
+      onError(error)
+    },
+  })
+}
+
+export function useDeleteMessage(conversationId: string, onError: (error: unknown) => void) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationKey: deleteKey(conversationId),
+    mutationFn: (message: MessageResponse) => api<void>(messageEndpoint(message.id), { method: "DELETE" }),
+    onMutate: (message) => {
+      localEdits.delete(message.id)
+      localDeletes.set(message.id, cachedMessage(queryClient, conversationId, message.id) ?? message)
+      markDeleted(queryClient, conversationId, message.id)
+      deletePreview(queryClient, conversationId, message.id, false)
+    },
+    onSuccess: (_, message) => {
+      localDeletes.delete(message.id)
+    },
+    onError: (error, message) => {
+      const base = localDeletes.get(message.id)
+      if (!base) return
+      localDeletes.delete(message.id)
+      writeMessage(queryClient, base)
+      editPreview(queryClient, base)
+      onError(error)
+    },
+  })
 }
 
 function advance(state: MemberReadState, pointer: "read" | "delivered", messageId: string, at: string) {

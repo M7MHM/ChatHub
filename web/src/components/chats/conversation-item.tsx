@@ -74,7 +74,7 @@ export function ConversationItem({
     <Link
       href={`/chats/${item.id}`}
       aria-current={active ? "page" : undefined}
-      className="group flex items-center gap-3.5 rounded-2xl p-3 transition-colors duration-150 hover:bg-accent aria-[current=page]:bg-surface-active"
+      className="group relative flex items-center gap-3.5 rounded-2xl p-3 transition-colors duration-150 hover:bg-accent aria-[current=page]:bg-surface-active"
     >
       <UserAvatar
         id={item.otherUser?.id ?? item.id}
