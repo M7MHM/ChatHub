@@ -108,8 +108,7 @@ export function useLiveUpdates() {
   })
 
   useRealtimeEvent("MessageUpdated", (message) => {
-    updateMessage(queryClient, message)
-    editPreview(queryClient, message)
+    if (updateMessage(queryClient, message)) editPreview(queryClient, message)
   })
 
   useRealtimeEvent("MessageDeleted", ({ conversationId, messageId }) => {

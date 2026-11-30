@@ -1,7 +1,8 @@
 {
   "common": {
     "appName": "ChatHub",
-    "retry": "Retry"
+    "retry": "Retry",
+    "notifications": "Notifications"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -106,14 +107,92 @@
     "olderError": "Couldn't load older messages.",
     "attachment": "Attachment",
     "replyUnavailable": "Original message unavailable",
+    "actions": {
+      "menu": "Message options",
+      "title": "Message actions",
+      "reply": "Reply",
+      "copy": "Copy",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy the message.",
+    "editing": "Editing message",
+    "cancelReply": "Cancel reply",
+    "cancelEdit": "Cancel editing",
+    "save": "Save",
+    "attach": "Attach",
+    "attachPhoto": "Photo",
+    "attachFile": "File",
+    "removeAttachment": "Remove attachment",
+    "captionPlaceholder": "Add a caption",
+    "dropTitle": "Drop to attach",
+    "dropHint": "Photos and documents up to {max}",
+    "uploading": "Uploading",
+    "cancelUpload": "Cancel upload",
+    "remove": "Remove",
+    "openImage": "Open photo",
+    "closeViewer": "Close",
+    "download": "Download",
+    "downloadFile": "Download {name}",
+    "retryDownload": "Retry downloading {name}",
+    "downloadFailed": "Couldn't download the file.",
+    "loadFailed": "Couldn't load",
+    "attachErrors": {
+      "unsupported": "This file type can't be sent.",
+      "tooLarge": "This file is too large. The limit is {max}.",
+      "empty": "This file is empty.",
+      "multiple": "You can attach one file at a time."
+    },
+    "deleteDialog": {
+      "title": "Delete for everyone?",
+      "body": "This message will be deleted for everyone in this chat.",
+      "confirm": "Delete",
+      "cancel": "Cancel"
+    },
+    "editFailed": "{reason, select, network {Couldn't edit. Check your connection.} gone {Couldn't edit: this message no longer exists.} notMember {Couldn't edit: you're no longer a member of this chat.} other {Couldn't edit the message.}}",
+    "deleteFailed": "{reason, select, network {Couldn't delete. Check your connection.} gone {Couldn't delete: this message no longer exists.} notMember {Couldn't delete: you're no longer a member of this chat.} other {Couldn't delete the message.}}",
     "sendErrors": {
       "blocked": "Not sent: one of you blocked the other.",
       "notMember": "Not sent: you're no longer a member of this chat.",
       "notFound": "Not sent: this chat no longer exists.",
+      "replyMissing": "Not sent: the message you replied to is no longer available.",
       "guestRestricted": "Not sent: guest accounts can't do this.",
+      "unsupportedFile": "Not sent: this file type isn't supported.",
+      "fileTooLarge": "Not sent: the file is too large.",
+      "fileContentMismatch": "Not sent: the file's content doesn't match its type.",
+      "fileEmpty": "Not sent: the file is empty.",
+      "fileTypeMismatch": "Not sent: the file doesn't match the message type.",
+      "fileUnavailable": "Not sent: the uploaded file can't be used. Try again.",
       "invalid": "Not sent: this message can't be sent.",
       "network": "Not sent. Check your connection.",
       "generic": "Not sent. Something went wrong."
+    }
+  },
+  "chatMenu": {
+    "title": "Chat options",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "clear": "Clear chat",
+    "block": "Block",
+    "unblock": "Unblock",
+    "cancel": "Cancel",
+    "clearTitle": "Clear this chat?",
+    "clearBody": "Messages are removed only for you.",
+    "clearConfirm": "Clear",
+    "blockTitle": "Block <bdi>{name}</bdi>?",
+    "blockBody": "Neither of you will be able to send messages in this chat until you unblock them.",
+    "blockConfirm": "Block",
+    "unblockTitle": "Unblock <bdi>{name}</bdi>?",
+    "unblockBody": "You'll be able to message each other again.",
+    "unblockConfirm": "Unblock",
+    "blockedBar": "You blocked this contact",
+    "errors": {
+      "mute": "{reason, select, network {Couldn't mute. Check your connection.} other {Couldn't mute this chat.}}",
+      "unmute": "{reason, select, network {Couldn't unmute. Check your connection.} other {Couldn't unmute this chat.}}",
+      "clear": "{reason, select, network {Couldn't clear the chat. Check your connection.} other {Couldn't clear this chat.}}",
+      "block": "{reason, select, network {Couldn't block. Check your connection.} other {Couldn't block this contact.}}",
+      "unblock": "{reason, select, network {Couldn't unblock. Check your connection.} other {Couldn't unblock this contact.}}"
     }
   },
   "nav": {

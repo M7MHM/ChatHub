@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Ban, BellOff, FileText, Image as ImageIcon, Mic, type LucideIcon } from "lucide-react"
+import { Ban, BellOff, Image as ImageIcon, Mic, Paperclip, type LucideIcon } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { TypingText } from "@/components/chats/typing-text"
 import { UserAvatar } from "@/components/user-avatar"
@@ -11,8 +11,7 @@ import { formatListTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { ConversationListItem, MessageType } from "@/types/api"
 
-const glyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: FileText, Voice: Mic }
-const mediaLabels = { Image: "photo", File: "file", Voice: "voice" } as const
+const mediaGlyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: Paperclip, Voice: Mic }
 
 function Preview({ item, myId, typists }: { item: ConversationListItem; myId: string; typists: readonly Typist[] }) {
   const t = useTranslations()
@@ -26,13 +25,17 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
     )
   if (!last) return <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("chats.preview.empty")}</p>
 
-  const Glyph = last.isDeleted ? Ban : glyphs[last.type]
+  const Glyph = last.isDeleted ? Ban : mediaGlyphs[last.type]
   const showPrefix = item.type === "Group" && last.type !== "System"
   const text = last.isDeleted
     ? t("chats.preview.deleted")
-    : last.type === "Image" || last.type === "File" || last.type === "Voice"
-      ? t(`chats.preview.${mediaLabels[last.type]}`)
-      : last.text
+    : last.type === "Image"
+      ? last.caption || t("chats.preview.photo")
+      : last.type === "File"
+        ? last.caption || last.fileName || t("chats.preview.file")
+        : last.type === "Voice"
+          ? t("chats.preview.voice")
+          : last.text
 
   return (
     <p className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">
@@ -74,7 +77,7 @@ export function ConversationItem({
     <Link
       href={`/chats/${item.id}`}
       aria-current={active ? "page" : undefined}
-      className="group flex items-center gap-3.5 rounded-2xl p-3 transition-colors duration-150 hover:bg-accent aria-[current=page]:bg-surface-active"
+      className="group relative flex items-center gap-3.5 rounded-2xl p-3 transition-colors duration-150 hover:bg-accent aria-[current=page]:bg-surface-active"
     >
       <UserAvatar
         id={item.otherUser?.id ?? item.id}

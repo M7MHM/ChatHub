@@ -2,15 +2,19 @@
 
 import type { ReactNode } from "react"
 import { usePathname } from "next/navigation"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { QueryProvider } from "@/components/query-provider"
 import { RealtimeProvider } from "@/components/realtime-provider"
 import { NavLinks } from "@/components/shell/nav-links"
+import { Toaster } from "@/components/ui/sonner"
 import { useSessionGuard } from "@/hooks/use-session-guard"
+import { getDirection } from "@/i18n/config"
 import { cn } from "@/lib/utils"
 
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations("nav")
+  const tCommon = useTranslations("common")
+  const locale = useLocale()
   const inChat = usePathname().startsWith("/chats/")
   useSessionGuard()
 
@@ -30,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="min-h-0 min-w-0 flex-1">{children}</div>
         </div>
+        <Toaster dir={getDirection(locale)} containerAriaLabel={tCommon("notifications")} />
       </RealtimeProvider>
     </QueryProvider>
   )

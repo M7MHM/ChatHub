@@ -1,7 +1,8 @@
 {
   "common": {
     "appName": "ChatHub",
-    "retry": "إعادة المحاولة"
+    "retry": "إعادة المحاولة",
+    "notifications": "الإشعارات"
   },
   "theme": {
     "toggle": "تبديل المظهر"
@@ -106,14 +107,92 @@
     "olderError": "تعذّر تحميل الرسائل الأقدم.",
     "attachment": "مرفق",
     "replyUnavailable": "الرسالة الأصلية غير متاحة",
+    "actions": {
+      "menu": "خيارات الرسالة",
+      "title": "إجراءات الرسالة",
+      "reply": "رد",
+      "copy": "نسخ",
+      "edit": "تعديل",
+      "delete": "حذف"
+    },
+    "copied": "تم النسخ",
+    "copyFailed": "تعذّر نسخ الرسالة.",
+    "editing": "تعديل الرسالة",
+    "cancelReply": "إلغاء الرد",
+    "cancelEdit": "إلغاء التعديل",
+    "save": "حفظ",
+    "attach": "إرفاق",
+    "attachPhoto": "صورة",
+    "attachFile": "ملف",
+    "removeAttachment": "إزالة المرفق",
+    "captionPlaceholder": "أضف تعليقًا",
+    "dropTitle": "أفلت الملف لإرفاقه",
+    "dropHint": "صور ومستندات حتى {max}",
+    "uploading": "جارٍ الرفع",
+    "cancelUpload": "إلغاء الرفع",
+    "remove": "إزالة",
+    "openImage": "فتح الصورة",
+    "closeViewer": "إغلاق",
+    "download": "تنزيل",
+    "downloadFile": "تنزيل {name}",
+    "retryDownload": "إعادة محاولة تنزيل {name}",
+    "downloadFailed": "تعذّر تنزيل الملف.",
+    "loadFailed": "تعذّر التحميل",
+    "attachErrors": {
+      "unsupported": "لا يمكن إرسال هذا النوع من الملفات.",
+      "tooLarge": "الملف كبير جدًا. الحد الأقصى {max}.",
+      "empty": "هذا الملف فارغ.",
+      "multiple": "يمكنك إرفاق ملف واحد في كل مرة."
+    },
+    "deleteDialog": {
+      "title": "حذف لدى الجميع؟",
+      "body": "ستُحذف هذه الرسالة لدى جميع أعضاء هذه المحادثة.",
+      "confirm": "حذف",
+      "cancel": "إلغاء"
+    },
+    "editFailed": "{reason, select, network {تعذّر التعديل. تحقّق من اتصالك.} gone {تعذّر التعديل: هذه الرسالة لم تعد موجودة.} notMember {تعذّر التعديل: لم تعد عضوًا في هذه المحادثة.} other {تعذّر تعديل الرسالة.}}",
+    "deleteFailed": "{reason, select, network {تعذّر الحذف. تحقّق من اتصالك.} gone {تعذّر الحذف: هذه الرسالة لم تعد موجودة.} notMember {تعذّر الحذف: لم تعد عضوًا في هذه المحادثة.} other {تعذّر حذف الرسالة.}}",
     "sendErrors": {
       "blocked": "لم تُرسل: أحدكما حظر الآخر.",
       "notMember": "لم تُرسل: لم تعد عضوًا في هذه المحادثة.",
       "notFound": "لم تُرسل: هذه المحادثة لم تعد موجودة.",
+      "replyMissing": "لم تُرسل: الرسالة التي ترد عليها لم تعد متاحة.",
       "guestRestricted": "لم تُرسل: حسابات الضيوف لا يمكنها ذلك.",
+      "unsupportedFile": "لم تُرسل: نوع الملف غير مدعوم.",
+      "fileTooLarge": "لم تُرسل: الملف كبير جدًا.",
+      "fileContentMismatch": "لم تُرسل: محتوى الملف لا يطابق نوعه.",
+      "fileEmpty": "لم تُرسل: الملف فارغ.",
+      "fileTypeMismatch": "لم تُرسل: الملف لا يطابق نوع الرسالة.",
+      "fileUnavailable": "لم تُرسل: تعذّر استخدام الملف المرفوع. حاول مرة أخرى.",
       "invalid": "لم تُرسل: لا يمكن إرسال هذه الرسالة.",
       "network": "لم تُرسل. تحقّق من اتصالك.",
       "generic": "لم تُرسل. حدث خطأ ما."
+    }
+  },
+  "chatMenu": {
+    "title": "خيارات المحادثة",
+    "mute": "كتم",
+    "unmute": "إلغاء الكتم",
+    "clear": "مسح المحادثة",
+    "block": "حظر",
+    "unblock": "إلغاء الحظر",
+    "cancel": "إلغاء",
+    "clearTitle": "مسح هذه المحادثة؟",
+    "clearBody": "ستُحذف الرسائل لديك فقط.",
+    "clearConfirm": "مسح",
+    "blockTitle": "حظر <bdi>{name}</bdi>؟",
+    "blockBody": "لن يتمكن أيٌّ منكما من إرسال رسائل في هذه المحادثة حتى تلغي الحظر.",
+    "blockConfirm": "حظر",
+    "unblockTitle": "إلغاء حظر <bdi>{name}</bdi>؟",
+    "unblockBody": "ستتمكنان من مراسلة بعضكما مرة أخرى.",
+    "unblockConfirm": "إلغاء الحظر",
+    "blockedBar": "لقد حظرت جهة الاتصال هذه",
+    "errors": {
+      "mute": "{reason, select, network {تعذّر الكتم. تحقّق من اتصالك.} other {تعذّر كتم هذه المحادثة.}}",
+      "unmute": "{reason, select, network {تعذّر إلغاء الكتم. تحقّق من اتصالك.} other {تعذّر إلغاء كتم هذه المحادثة.}}",
+      "clear": "{reason, select, network {تعذّر مسح المحادثة. تحقّق من اتصالك.} other {تعذّر مسح هذه المحادثة.}}",
+      "block": "{reason, select, network {تعذّر الحظر. تحقّق من اتصالك.} other {تعذّر حظر جهة الاتصال هذه.}}",
+      "unblock": "{reason, select, network {تعذّر إلغاء الحظر. تحقّق من اتصالك.} other {تعذّر إلغاء حظر جهة الاتصال هذه.}}"
     }
   },
   "nav": {

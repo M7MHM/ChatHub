@@ -82,6 +82,83 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   return (await response.json()) as T;
 }
 
+export interface UploadOptions {
+  query?: ApiOptions["query"];
+  signal?: AbortSignal;
+  onProgress?: (fraction: number) => void;
+}
+
+interface UploadResult {
+  status: number;
+  body: string;
+}
+
+function abortError(): DOMException {
+  return new DOMException("The upload was cancelled.", "AbortError");
+}
+
+function sendForm(url: string, body: FormData, token: string, options: UploadOptions): Promise<UploadResult> {
+  return new Promise((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const request = new XMLHttpRequest();
+    const onAbort = () => request.abort();
+    const done = () => options.signal?.removeEventListener("abort", onAbort);
+
+    request.open("POST", url);
+    request.setRequestHeader("Accept", "application/json");
+    request.setRequestHeader("Authorization", `Bearer ${token}`);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) options.onProgress?.(event.loaded / event.total);
+    };
+    request.onload = () => {
+      done();
+      resolve({ status: request.status, body: request.responseText });
+    };
+    request.onerror = () => {
+      done();
+      reject(new TypeError("The upload failed."));
+    };
+    request.onabort = () => {
+      done();
+      reject(abortError());
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    request.send(body);
+  });
+}
+
+function parseProblem(body: string): ProblemDetails | null {
+  try {
+    return JSON.parse(body) as ProblemDetails;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiUpload<T>(path: string, body: FormData, options: UploadOptions = {}): Promise<T> {
+  const url = buildUrl(path, options.query);
+
+  let token = await getAccessToken();
+  if (!token) throw sessionExpired();
+
+  let result = await sendForm(url, body, token, options);
+  if (result.status === 401) {
+    token = await refreshAccessToken(token);
+    if (!token) throw sessionExpired();
+    result = await sendForm(url, body, token, options);
+    if (result.status === 401) {
+      await logout().catch(() => undefined);
+      throw sessionExpired();
+    }
+  }
+
+  if (result.status < 200 || result.status >= 300) throw new ApiError(result.status, parseProblem(result.body));
+  return JSON.parse(result.body) as T;
+}
+
 export function isRetryable(error: unknown): boolean {
   if (error instanceof TypeError) return true;
   return (error instanceof ApiError || error instanceof SessionError) && error.status >= 500;

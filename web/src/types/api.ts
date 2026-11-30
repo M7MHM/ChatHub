@@ -36,6 +36,17 @@ export interface MeResponse {
   createdAtUtc: string;
 }
 
+export interface UserProfileResponse {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  isOnline: boolean;
+  lastSeenUtc: string | null;
+  isBlockedByMe: boolean;
+}
+
 export interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAtUtc: string;
@@ -67,6 +78,8 @@ export interface LastMessagePreview {
   text: string;
   isDeleted: boolean;
   sentAtUtc: string;
+  fileName?: string | null;
+  caption?: string | null;
 }
 
 export interface ConversationListItem {
@@ -119,6 +132,14 @@ export interface MessageResponse {
   isDeleted: boolean;
   createdAtUtc: string;
   editedAtUtc: string | null;
+}
+
+export interface FileResponse {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  url: string;
 }
 
 export interface MessageDeletedEvent {
