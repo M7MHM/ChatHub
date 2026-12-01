@@ -2,9 +2,10 @@
 
 import { useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { Ban, Check, Circle, Eye, EyeOff, KeyRound, LoaderCircle, Trash2, UserCheck } from "lucide-react"
+import { Ban, Eye, EyeOff, KeyRound, LoaderCircle, Trash2, UserCheck } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { toast } from "sonner"
+import { PasswordStrength } from "@/components/auth/password-strength"
 import { PanelShell } from "@/components/chats/new-chat"
 import { UserRowText } from "@/components/chats/people-picker"
 import { SettingsButtonRow } from "@/components/settings/settings-ui"
@@ -27,14 +28,8 @@ import { useMe } from "@/hooks/use-me"
 import { passwordErrorKey, retryableKey, type PasswordErrorKey } from "@/lib/account-errors"
 import { formatDate } from "@/lib/format"
 import { leaveNotice } from "@/lib/notice"
-import {
-  PASSWORD_MAX_LENGTH,
-  checkPassword,
-  meetsPasswordRules,
-  passwordStrength,
-} from "@/lib/password"
+import { PASSWORD_MAX_LENGTH, meetsPasswordRules } from "@/lib/password"
 import { changePassword, logout } from "@/lib/session"
-import { cn } from "@/lib/utils"
 
 const DELETE_WORD = "DELETE"
 
@@ -194,42 +189,6 @@ function PasswordField({
   )
 }
 
-function StrengthHint({ password }: { password: string }) {
-  const t = useTranslations("settings.password")
-  const checks = checkPassword(password)
-  const strength = passwordStrength(password)
-  const tone = ["bg-border", "bg-destructive", "bg-avatar-3", "bg-online"][strength]
-
-  return (
-    <div id="password-rules" className="flex flex-col gap-2">
-      <div aria-hidden className="grid grid-cols-3 gap-1.5">
-        {[1, 2, 3].map((level) => (
-          <span
-            key={level}
-            className={cn("h-1 rounded-full transition-colors duration-150", strength >= level ? tone : "bg-border")}
-          />
-        ))}
-      </div>
-      {password && <p className="text-[13px] text-muted-foreground">{t(`strength.${strength}`)}</p>}
-      <ul className="flex flex-col gap-1 text-[13px]">
-        {(["length", "letter", "digit"] as const).map((rule) => (
-          <li
-            key={rule}
-            className={cn("flex items-center gap-2", checks[rule] ? "text-foreground" : "text-muted-foreground")}
-          >
-            {checks[rule] ? (
-              <Check aria-hidden className="size-4 text-online" />
-            ) : (
-              <Circle aria-hidden className="size-4" />
-            )}
-            {t(`rules.${rule}`)}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 type PasswordProblem = PasswordErrorKey | "missingCurrent" | "mismatch"
 
 function ChangePasswordForm({ onDone }: { onDone: () => void }) {
@@ -299,7 +258,7 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
           invalid={nextInvalid}
           describedBy="password-rules"
         />
-        <StrengthHint password={next} />
+        <PasswordStrength id="password-rules" password={next} />
         <PasswordField
           id="confirm-password"
           label={t("confirm")}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { useLocale, useTranslations } from "next-intl"
 import { QueryProvider } from "@/components/query-provider"
 import { RealtimeProvider } from "@/components/realtime-provider"
+import { EmailBanner } from "@/components/shell/email-banner"
 import { NavLinks } from "@/components/shell/nav-links"
 import { Toaster } from "@/components/ui/sonner"
 import { useSessionGuard } from "@/hooks/use-session-guard"
@@ -32,7 +33,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <NavLinks />
           </nav>
-          <div className="min-h-0 min-w-0 flex-1">{children}</div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <EmailBanner />
+            <div className="min-h-0 flex-1">{children}</div>
+          </div>
         </div>
         <Toaster dir={getDirection(locale)} containerAriaLabel={tCommon("notifications")} />
       </RealtimeProvider>

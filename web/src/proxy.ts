@@ -3,11 +3,14 @@ import { REFRESH_COOKIE } from "@/lib/session-cookies";
 
 const protectedPrefixes = ["/chats", "/profile", "/settings"];
 const guestOnlyPaths = ["/login", "/register", "/forgot-password"];
+const publicPaths = ["/reset-password"];
 
 const matches = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (publicPaths.some((base) => matches(pathname, base))) return NextResponse.next();
+
   const signedIn = Boolean(request.cookies.get(REFRESH_COOKIE)?.value);
 
   if (!signedIn && protectedPrefixes.some((base) => matches(pathname, base))) {

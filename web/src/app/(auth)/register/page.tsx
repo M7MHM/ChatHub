@@ -1,7 +1,5 @@
-import { useTranslations } from "next-intl";
-import { ComingSoon } from "@/components/auth/coming-soon";
+import { RegisterForm } from "@/components/auth/register-form";
 
 export default function RegisterPage() {
-  const t = useTranslations("auth");
-  return <ComingSoon title={t("createAccount")} />;
+  return <RegisterForm />;
 }
