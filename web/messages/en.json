@@ -37,6 +37,86 @@
     "createAccount": "Create account",
     "or": "or",
     "guestHint": "Guest sessions last 24 hours.",
+    "haveAccount": "Already have an account?",
+    "register": {
+      "title": "Create your account",
+      "subtitle": "Join ChatHub in under a minute.",
+      "displayName": "Display name",
+      "username": "Username",
+      "usernameRules": "{min}–{max} characters: lowercase letters, digits, _ and . — start with a letter.",
+      "checking": "Checking availability…",
+      "usernameAvailable": "@{username} is available",
+      "usernameCheckFailed": "Couldn't check availability right now.",
+      "contactChoice": "Sign up with",
+      "useEmail": "Email",
+      "usePhone": "Phone",
+      "email": "Email",
+      "phone": "Phone number",
+      "phonePlaceholder": "01001234567",
+      "emailHint": "We'll send a link to verify it.",
+      "phoneHint": "Egyptian mobile like 01001234567. Other countries: start with + and the country code.",
+      "confirm": "Confirm password",
+      "errors": {
+        "nameRequired": "Enter a display name.",
+        "nameInvalid": "Enter a display name of up to 100 characters.",
+        "usernameRequired": "Choose a username.",
+        "usernameTaken": "This username is already taken.",
+        "usernameInvalid": "Use 3–30 lowercase letters, digits, _ or . — start with a letter, no two dots or underscores in a row, and don't end with a dot.",
+        "usernameReserved": "This username is reserved.",
+        "emailRequired": "Enter your email address.",
+        "emailInvalid": "Enter a valid email address.",
+        "phoneRequired": "Enter your phone number.",
+        "phoneInvalid": "Enter a valid mobile number, e.g. 01001234567, or +44… for other countries.",
+        "contactRequired": "Enter an email address or a phone number.",
+        "contactInUse": "This email or phone number is already used by another account.",
+        "weak": "Use 8–128 characters with at least one letter and one digit.",
+        "mismatch": "The passwords don't match."
+      }
+    },
+    "forgot": {
+      "subtitle": "Enter your account's email and we'll send you a link to reset your password.",
+      "email": "Email",
+      "verifiedOnly": "Only verified email addresses can receive a reset link.",
+      "submit": "Send reset link",
+      "sentTitle": "Check your inbox",
+      "sentBody": "If an account with a verified email exists, we sent a link. Check your inbox.",
+      "sentNote": "The link expires soon. If nothing arrives, check your spam folder or try again later.",
+      "errors": {
+        "emailRequired": "Enter your email address.",
+        "emailInvalid": "Enter a valid email address.",
+        "tooManyAttempts": "Too many requests. Please try again later.",
+        "unavailable": "Can't reach ChatHub right now. Check your connection and try again.",
+        "generic": "Something went wrong. Please try again."
+      }
+    },
+    "reset": {
+      "title": "Set a new password",
+      "subtitle": "Choose a new password for your account.",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "submit": "Change password",
+      "doneTitle": "Password changed",
+      "doneBody": "Your password was changed and you were signed out everywhere. Sign in with your new password.",
+      "link": {
+        "invalidTitle": "This link isn't valid",
+        "invalidBody": "The reset link is missing or incomplete. Make sure you copied the whole link, or request a new one.",
+        "expiredTitle": "This link has expired",
+        "expiredBody": "Reset links expire after a while, and a newer request replaces older links. Request a new one.",
+        "usedTitle": "This link was already used",
+        "usedBody": "Each reset link works once. If you still need to change your password, request a new link.",
+        "requestNew": "Request a new link"
+      },
+      "errors": {
+        "invalid": "This reset link isn't valid.",
+        "expired": "This reset link has expired.",
+        "used": "This reset link was already used.",
+        "weak": "Use 8–128 characters with at least one letter and one digit.",
+        "mismatch": "The passwords don't match.",
+        "tooManyAttempts": "Too many attempts. Please try again later.",
+        "unavailable": "Can't reach ChatHub right now. Check your connection and try again.",
+        "generic": "Couldn't change your password. Please try again."
+      }
+    },
     "errors": {
       "invalidCredentials": "The email, phone, username or password is incorrect.",
       "tooManyAttempts": "Too many attempts. Please try again later.",
@@ -62,6 +142,33 @@
   },
   "notices": {
     "accountDeleted": "Your account was deleted"
+  },
+  "passwordRules": {
+    "strength": {
+      "0": "Enter a password",
+      "1": "Too weak",
+      "2": "Good",
+      "3": "Strong"
+    },
+    "rules": {
+      "length": "8 to 128 characters",
+      "letter": "At least one letter",
+      "digit": "At least one digit"
+    }
+  },
+  "verifyBanner": {
+    "text": "Verify your email to get notifications and password reset",
+    "resend": "Resend",
+    "sent": "Link sent",
+    "dismiss": "Dismiss",
+    "errors": {
+      "alreadyVerified": "Your email is already verified.",
+      "noEmail": "Your account has no email address.",
+      "throttled": "You've requested several links in the last hour. Try again later.",
+      "restricted": "This account can't verify an email.",
+      "network": "Couldn't send the link. Check your connection.",
+      "generic": "Couldn't send the link. Please try again."
+    }
   },
   "profile": {
     "loadError": "Couldn't load your profile.",
@@ -204,17 +311,6 @@
       "confirm": "Confirm new password",
       "submit": "Change password",
       "changed": "Password changed",
-      "strength": {
-        "0": "Enter a password",
-        "1": "Too weak",
-        "2": "Good",
-        "3": "Strong"
-      },
-      "rules": {
-        "length": "8 to 128 characters",
-        "letter": "At least one letter",
-        "digit": "At least one digit"
-      },
       "errors": {
         "missingCurrent": "Enter your current password.",
         "mismatch": "The new passwords don't match.",

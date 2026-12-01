@@ -82,6 +82,22 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   return (await response.json()) as T;
 }
 
+export async function publicApi<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const hasBody = options.body !== undefined;
+  const response = await fetch(buildUrl(path, options.query), {
+    method: options.method ?? "GET",
+    headers: { Accept: "application/json", ...(hasBody ? { "Content-Type": "application/json" } : {}) },
+    body: hasBody ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => null)) as ProblemDetails | null;
+    throw new ApiError(response.status, problem);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json().catch(() => undefined)) as T;
+}
+
 export interface UploadOptions {
   query?: ApiOptions["query"];
   signal?: AbortSignal;

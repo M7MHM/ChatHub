@@ -86,6 +86,24 @@ export function passwordErrorKey(error: unknown): PasswordErrorKey {
   return "generic";
 }
 
+export type VerificationErrorKey = "alreadyVerified" | "noEmail" | "throttled" | "restricted" | "network" | "generic";
+
+const verificationCodes: Record<string, VerificationErrorKey> = {
+  "Auth.EmailAlreadyVerified": "alreadyVerified",
+  "Auth.NoEmailToVerify": "noEmail",
+  "Auth.VerificationThrottled": "throttled",
+  "Guest.Restricted": "restricted",
+};
+
+export function verificationErrorKey(error: unknown): VerificationErrorKey {
+  if (error instanceof ApiError) {
+    const known = error.code ? verificationCodes[error.code] : undefined;
+    if (known) return known;
+    if (error.status === 429) return "throttled";
+  }
+  return isRetryable(error) ? "network" : "generic";
+}
+
 export function retryableKey(error: unknown): "network" | "generic" {
   return isRetryable(error) ? "network" : "generic";
 }

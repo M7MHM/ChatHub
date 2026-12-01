@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { updateProfile } from "@/hooks/use-conversations"
 import { useDebouncedValue } from "@/hooks/use-groups"
 import { meKey } from "@/hooks/use-me"
-import { api, apiUpload } from "@/lib/api"
+import { api, apiUpload, publicApi } from "@/lib/api"
 import type {
   BlockedUserResponse,
   FileResponse,
@@ -81,7 +81,7 @@ export function useUsernameAvailability(input: string, current: string) {
   const query = useQuery({
     queryKey: ["username-availability", value],
     queryFn: ({ signal }) =>
-      api<UsernameAvailabilityResponse>("/api/users/username-availability", { query: { username: value }, signal }),
+      publicApi<UsernameAvailabilityResponse>("/api/users/username-availability", { query: { username: value }, signal }),
     enabled,
     staleTime: 10_000,
     retry: false,

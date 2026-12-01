@@ -113,6 +113,18 @@ export function login(identifier: string, password: string): Promise<Session> {
   return withLock(() => start("/api/session/login", { identifier, password }));
 }
 
+export interface RegisterInput {
+  displayName: string;
+  username: string;
+  email: string | null;
+  phoneNumber: string | null;
+  password: string;
+}
+
+export function register(input: RegisterInput): Promise<Session> {
+  return withLock(() => start("/api/session/register", input));
+}
+
 export function continueAsGuest(): Promise<Session> {
   return withLock(() => start("/api/session/guest"));
 }

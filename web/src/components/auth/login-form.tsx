@@ -6,19 +6,12 @@ import { useRouter } from "next/navigation"
 import { AtSign, Eye, EyeOff, LoaderCircle, Lock } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { AuthCard } from "@/components/auth/auth-card"
+import { errorClass, fieldClass, iconClass, labelClass, linkClass } from "@/components/auth/auth-fields"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DEFAULT_AFTER_LOGIN, authErrorKey, safeNextPath, type AuthErrorKey } from "@/lib/auth-errors"
 import { continueAsGuest, login } from "@/lib/session"
 import { cn } from "@/lib/utils"
-
-const labelClass = "text-[13px] font-semibold"
-const fieldClass =
-  "h-[52px] rounded-xl border-input bg-field ps-[46px] pe-4 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-brand-soft aria-invalid:ring-4 aria-invalid:ring-destructive/15 md:text-[15px] dark:bg-field"
-const iconClass =
-  "pointer-events-none absolute start-4 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
-const linkClass = "font-semibold text-brand-text transition-colors duration-150 hover:underline"
-const errorClass = "text-[13px] text-destructive"
 
 type Action = "login" | "guest"
 
