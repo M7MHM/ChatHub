@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/brand-mark"
 import { ConversationItem } from "@/components/chats/conversation-item"
 import { ConnectingBar } from "@/components/connecting-bar"
 import { GuestBanner } from "@/components/chats/guest-banner"
+import { useNewChat } from "@/components/chats/new-chat"
 import { LanguageToggle } from "@/components/language-toggle"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -65,6 +66,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
   const { refetch, fetchNextPage } = conversations
   const { data: me } = useMe()
   const now = useNow()
+  const openNewChat = useNewChat()
   const sentinel = useRef<HTMLDivElement>(null)
 
   const canAutoLoad = !isPending && !isLoadingError && hasNextPage && !isFetchingNextPage && !isFetchNextPageError
@@ -103,7 +105,13 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
             labelClassName="md:max-lg:sr-only"
           />
           <ThemeToggle />
-          <Button variant="ghost" size="icon" aria-label={t("chats.newChat")} className="max-md:hidden">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("chats.newChat")}
+            onClick={openNewChat}
+            className="max-md:hidden"
+          >
             <MessageSquarePlus />
           </Button>
         </div>
@@ -188,6 +196,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
       <Button
         size="round"
         aria-label={t("chats.newChat")}
+        onClick={openNewChat}
         className="absolute end-4 bottom-4 size-14 shadow-pop md:hidden"
       >
         <MessageSquarePlus />

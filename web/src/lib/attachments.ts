@@ -76,3 +76,9 @@ export function checkAttachment(file: File): PickedFile | AttachmentProblem {
     file.type === contentType ? file : new File([file], file.name, { type: contentType, lastModified: file.lastModified });
   return { file: typed, kind: contentType.startsWith("image/") ? "Image" : "File", contentType };
 }
+
+export function checkImage(file: File): File | AttachmentProblem {
+  const checked = checkAttachment(file);
+  if (typeof checked === "string") return checked;
+  return checked.kind === "Image" ? checked.file : "unsupported";
+}

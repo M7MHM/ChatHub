@@ -183,6 +183,34 @@ export interface ConversationMemberResponse {
   joinedAtUtc: string;
 }
 
+export interface MemberAddedEvent {
+  conversationId: string;
+  member: UserSummary;
+  role: GroupRole;
+}
+
+export interface MemberRemovedEvent {
+  conversationId: string;
+  userId: string;
+  reason: "Kicked" | "Left";
+}
+
+export interface MemberRoleChangedEvent {
+  conversationId: string;
+  userId: string;
+  role: GroupRole;
+}
+
+export interface CreateDirectConversationResponse {
+  conversationId: string;
+  created: boolean;
+}
+
+export interface CreateGroupResponse {
+  conversationId: string;
+  memberIds: string[];
+}
+
 export interface ConversationDetailsResponse {
   id: string;
   type: ConversationType;

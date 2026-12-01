@@ -11,13 +11,16 @@ const conversationEndpoint = (conversationId: string, action: string) =>
   `/api/conversations/${encodeURIComponent(conversationId)}/${action}`
 const userEndpoint = (userId: string) => `/api/users/${encodeURIComponent(userId)}`
 
-export function useBlockedByMe(userId: string | null) {
-  const query = useQuery({
+export function useUserProfile(userId: string | null) {
+  return useQuery({
     queryKey: profileKey(userId ?? ""),
     queryFn: ({ signal }) => api<UserProfileResponse>(userEndpoint(userId ?? ""), { signal }),
     enabled: userId !== null,
   })
-  return query.data?.isBlockedByMe ?? false
+}
+
+export function useBlockedByMe(userId: string | null) {
+  return useUserProfile(userId).data?.isBlockedByMe ?? false
 }
 
 export function useChatSettings(
