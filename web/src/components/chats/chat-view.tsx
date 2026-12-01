@@ -284,6 +284,19 @@ export function ChatView() {
     outbox.send(content, replyTo, picked)
   }
 
+  function sendVoice(file: File, durationMs: number) {
+    if (!me) return
+    const replyTo = activeMode?.kind === "reply" ? replyPreviewOf(activeMode.message) : null
+    if (activeMode?.kind === "reply") setMode(null)
+    typingSignal.sent()
+    outbox.send(
+      "",
+      replyTo,
+      { file, kind: "Voice", contentType: file.type, previewUrl: URL.createObjectURL(file) },
+      durationMs,
+    )
+  }
+
   function attach(files: File[]) {
     if (files.length > 1) {
       toast.error(t("chat.attachErrors.multiple"))
@@ -472,6 +485,7 @@ export function ChatView() {
                   onEditLast={editLast}
                   onAttach={attach}
                   onRemoveAttachment={() => setAttachment(null)}
+                  onVoice={sendVoice}
                 />
               )}
             </>

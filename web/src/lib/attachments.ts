@@ -24,7 +24,7 @@ export const SUPPORTED_CONTENT_TYPES: Readonly<Record<string, string>> = {
   "application/x-zip-compressed": ".zip",
 };
 
-export type AttachmentKind = "Image" | "File";
+export type AttachmentKind = "Image" | "File" | "Voice";
 
 export type AttachmentProblem = "unsupported" | "tooLarge" | "empty";
 
