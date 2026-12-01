@@ -60,17 +60,189 @@
       }
     }
   },
+  "notices": {
+    "accountDeleted": "Your account was deleted"
+  },
+  "profile": {
+    "loadError": "Couldn't load your profile.",
+    "retry": "Retry",
+    "photo": {
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "hint": "A JPG, PNG, GIF or WebP photo up to {max}",
+      "saved": "Photo updated",
+      "errors": {
+        "unsupported": "Only JPG, PNG, GIF or WebP photos can be used.",
+        "tooLarge": "This photo is too large. The limit is {max}.",
+        "empty": "This photo is empty."
+      }
+    },
+    "errors": {
+      "displayNameInvalid": "Enter a display name of up to 100 characters.",
+      "bioTooLong": "Your bio can be up to 500 characters.",
+      "unsupportedFile": "This photo type isn't supported.",
+      "fileTooLarge": "This photo is too large.",
+      "fileContentMismatch": "This photo's content doesn't match its type.",
+      "fileEmpty": "This photo is empty.",
+      "fileUnavailable": "The uploaded photo can't be used. Try again.",
+      "network": "Couldn't save. Check your connection.",
+      "generic": "Couldn't save your profile. Please try again."
+    },
+    "details": {
+      "title": "Profile",
+      "name": "Display name",
+      "bio": "Bio",
+      "bioPlaceholder": "A few words about you",
+      "nameRequired": "Enter a display name.",
+      "nameTooLong": "Use {max} characters or fewer.",
+      "saved": "Profile saved",
+      "save": "Save",
+      "reset": "Discard"
+    },
+    "username": {
+      "title": "Username",
+      "label": "New username",
+      "sub": "People can find you by your username",
+      "change": "Change",
+      "nextChange": "You can change it again on {date} at {time}",
+      "rules": "{min}–{max} characters: lowercase letters, digits, _ and . — start with a letter.",
+      "current": "This is your current username.",
+      "checking": "Checking availability…",
+      "available": "@{username} is available",
+      "changed": "Your username is now @{username}",
+      "cooldownHint": "After you change it, you'll have to wait 14 days to change it again.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "errors": {
+        "taken": "This username is already taken.",
+        "invalid": "Use 3–30 lowercase letters, digits, _ or . — start with a letter, no two dots or underscores in a row, and don't end with a dot.",
+        "reserved": "This username is reserved.",
+        "tooSoon": "You changed your username recently. Try again later.",
+        "restricted": "This account can't change its username.",
+        "network": "Couldn't check right now. Check your connection.",
+        "generic": "Couldn't change your username. Please try again."
+      }
+    },
+    "contact": {
+      "title": "Contact",
+      "email": "Email",
+      "phone": "Phone",
+      "none": "Not added",
+      "verified": "Verified",
+      "unverified": "Not verified",
+      "readOnly": "Your email and phone number can't be changed here."
+    },
+    "guest": {
+      "title": "Guest account",
+      "body": "Guest accounts don't have a username, email, phone or password. The session and its chats end when it expires."
+    }
+  },
   "settings": {
     "sections": {
-      "account": "Account"
+      "account": "Account",
+      "notifications": "Notifications",
+      "privacy": "Privacy"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "theme": "Theme",
+      "dark": "Dark",
+      "light": "Light",
+      "textSize": "Message text size",
+      "textSizeSub": "Applies to chat bubbles",
+      "sizes": {
+        "small": "Small",
+        "default": "Default",
+        "large": "Large"
+      },
+      "pattern": "Chat wallpaper pattern",
+      "patternSub": "Dotted background behind messages"
+    },
+    "language": {
+      "title": "Language",
+      "label": "App language",
+      "sub": "English or Arabic"
     },
     "presence": {
-      "label": "Show online & last seen",
-      "sub": "Hiding yours also hides others' from you"
+      "label": "Hide online & last seen",
+      "sub": "Hiding yours also hides others' from you",
+      "errors": {
+        "network": "Couldn't update privacy. Check your connection.",
+        "generic": "Couldn't update your privacy setting."
+      }
     },
     "digests": {
       "label": "Email digests",
-      "sub": "A short email when you miss messages"
+      "sub": "A short email when you miss messages",
+      "errors": {
+        "network": "Couldn't update email digests. Check your connection.",
+        "generic": "Couldn't update email digests."
+      }
+    },
+    "blocked": {
+      "label": "Blocked users",
+      "sub": "People you've blocked",
+      "count": "{count, plural, =0 {No one blocked} one {# person} other {# people}}",
+      "loadError": "Couldn't load blocked users.",
+      "retry": "Retry",
+      "empty": "You haven't blocked anyone.",
+      "since": "Blocked {date}",
+      "unblock": "Unblock",
+      "unblocked": "{name} was unblocked",
+      "errors": {
+        "network": "Couldn't unblock. Check your connection.",
+        "generic": "Couldn't unblock this person."
+      }
+    },
+    "password": {
+      "label": "Change password",
+      "sub": "Other devices will be signed out",
+      "title": "Change password",
+      "intro": "You'll stay signed in here. Every other device will be signed out.",
+      "current": "Current password",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "submit": "Change password",
+      "changed": "Password changed",
+      "strength": {
+        "0": "Enter a password",
+        "1": "Too weak",
+        "2": "Good",
+        "3": "Strong"
+      },
+      "rules": {
+        "length": "8 to 128 characters",
+        "letter": "At least one letter",
+        "digit": "At least one digit"
+      },
+      "errors": {
+        "missingCurrent": "Enter your current password.",
+        "mismatch": "The new passwords don't match.",
+        "wrongCurrent": "Your current password is incorrect.",
+        "weak": "Use 8–128 characters with at least one letter and one digit.",
+        "same": "The new password must be different from the current one.",
+        "restricted": "This account can't change its password.",
+        "tooManyAttempts": "Too many attempts. Please try again later.",
+        "unavailable": "Can't reach ChatHub right now. Check your connection and try again.",
+        "generic": "Couldn't change your password. Please try again."
+      }
+    },
+    "delete": {
+      "label": "Delete account",
+      "sub": "Permanently delete your account and data",
+      "guestLabel": "End guest session",
+      "guestSub": "Delete this guest account now",
+      "title": "Delete your account?",
+      "body": "This can't be undone. Your profile is removed, you leave every chat, and you're signed out on all devices.",
+      "guestTitle": "End your guest session?",
+      "guestBody": "This ends the session early and deletes this guest account and its chats. It can't be undone.",
+      "typeToConfirm": "Type <code>{word}</code> to confirm",
+      "cancel": "Cancel",
+      "confirm": "Delete",
+      "errors": {
+        "network": "Couldn't delete. Check your connection.",
+        "generic": "Couldn't delete your account. Please try again."
+      }
     },
     "logout": {
       "label": "Log out",

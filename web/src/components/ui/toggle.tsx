@@ -13,6 +13,8 @@ const toggleVariants = cva(
         default: "bg-transparent",
         outline: "border border-input bg-transparent hover:bg-muted",
         chip: "rounded-full bg-field text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-accent aria-pressed:bg-brand-soft data-[state=on]:bg-brand-soft data-[state=on]:text-brand-text",
+        segmented:
+          "flex-1 rounded-md text-[13px] font-semibold text-muted-foreground transition-colors duration-150 hover:bg-accent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground",
       },
       size: {
         default:
@@ -21,7 +23,10 @@ const toggleVariants = cva(
         lg: "h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
       },
     },
-    compoundVariants: [{ variant: "chip", className: "px-3.5" }],
+    compoundVariants: [
+      { variant: "chip", className: "px-3.5" },
+      { variant: "segmented", className: "h-[34px] px-3" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

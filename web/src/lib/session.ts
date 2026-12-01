@@ -67,10 +67,13 @@ async function fetchSession(rejectedToken?: string): Promise<Session | null> {
   return session;
 }
 
-async function start(path: string, body?: unknown): Promise<Session> {
+async function start(path: string, body?: unknown, accessToken?: string): Promise<Session> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const response = await fetch(path, {
     method: "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw await toError(response);
@@ -112,6 +115,14 @@ export function login(identifier: string, password: string): Promise<Session> {
 
 export function continueAsGuest(): Promise<Session> {
   return withLock(() => start("/api/session/guest"));
+}
+
+export function changePassword(currentPassword: string, newPassword: string): Promise<Session> {
+  return withLock(async () => {
+    const token = freshToken() ?? (await fetchSession())?.accessToken;
+    if (!token) throw new SessionError(401, { status: 401, code: "Session.None", title: "There is no active session." });
+    return start("/api/session/change-password", { currentPassword, newPassword }, token);
+  });
 }
 
 export function logout(): Promise<void> {

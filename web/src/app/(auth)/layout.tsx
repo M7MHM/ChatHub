@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
+import { AuthNotice } from "@/components/auth/auth-notice";
 import { BrandMark } from "@/components/brand-mark";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -66,6 +67,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           <div className="w-full max-w-[420px] animate-pop motion-reduce:animate-none">{children}</div>
         </main>
       </div>
+      <AuthNotice />
     </div>
   );
 }

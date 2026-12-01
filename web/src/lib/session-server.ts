@@ -55,14 +55,18 @@ export function rejectCrossSite(request: Request): Response | null {
   return problem(403, "Session.CrossSite", "Cross-site session requests are not allowed.");
 }
 
-export async function postBackend(path: string, body?: unknown): Promise<Response | null> {
+export async function postBackend(path: string, body?: unknown, accessToken?: string): Promise<Response | null> {
   const base = process.env.BACKEND_URL;
   if (!base) throw new Error("BACKEND_URL is not set.");
+
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   try {
     return await fetch(new URL(path, base), {
       method: "POST",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -129,8 +133,8 @@ export function sessionResponse(session: Session | AuthResponse): Response {
   return Response.json(body, { headers: noStore });
 }
 
-export async function startSession(backendPath: string, body?: unknown): Promise<Response> {
-  const response = await postBackend(backendPath, body);
+export async function startSession(backendPath: string, body?: unknown, accessToken?: string): Promise<Response> {
+  const response = await postBackend(backendPath, body, accessToken);
   if (!response) return backendUnavailable();
   if (!response.ok) return passThrough(response);
 

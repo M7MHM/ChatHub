@@ -6,6 +6,7 @@ import { getLocale } from "next-intl/server";
 import { DirectionProvider } from "@/components/direction-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { defaultLocale, getDirection, localeScript } from "@/i18n/config";
+import { preferencesScript } from "@/lib/preferences";
 import "./globals.css";
 
 const geist = Geist({
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: localeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: preferencesScript }} />
       </head>
       <body>
         <ThemeProvider>
