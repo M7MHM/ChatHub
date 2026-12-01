@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { useTypists, type Typist } from "@/hooks/use-typing"
 import { formatListTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { formatDuration, useVoiceDuration } from "@/lib/voice"
 import type { ConversationListItem, MessageType } from "@/types/api"
 
 const mediaGlyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon, File: Paperclip, Voice: Mic }
@@ -16,6 +17,7 @@ const mediaGlyphs: Partial<Record<MessageType, LucideIcon>> = { Image: ImageIcon
 function Preview({ item, myId, typists }: { item: ConversationListItem; myId: string; typists: readonly Typist[] }) {
   const t = useTranslations()
   const last = item.lastMessage
+  const voiceSeconds = useVoiceDuration(last?.type === "Voice" && !last.isDeleted ? last.messageId : null)
 
   if (typists.length > 0)
     return (
@@ -34,7 +36,9 @@ function Preview({ item, myId, typists }: { item: ConversationListItem; myId: st
       : last.type === "File"
         ? last.caption || last.fileName || t("chats.preview.file")
         : last.type === "Voice"
-          ? t("chats.preview.voice")
+          ? voiceSeconds
+            ? t("chats.preview.voiceWithDuration", { duration: formatDuration(voiceSeconds) })
+            : t("chats.preview.voice")
           : last.text
 
   return (

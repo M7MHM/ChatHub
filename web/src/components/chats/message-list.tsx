@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl"
 import {
   AttachmentFile,
   AttachmentImage,
+  AttachmentVoice,
   ImageViewer,
   LocalAttachment,
   MediaPlaceholder,
@@ -254,6 +255,8 @@ function Bubble({
               />
             ) : message.type === "File" && message.attachment ? (
               <AttachmentFile message={message} attachment={message.attachment} out={out} meta={meta} />
+            ) : message.type === "Voice" && message.attachment ? (
+              <AttachmentVoice message={message} attachment={message.attachment} out={out} meta={meta} />
             ) : (
               <MediaPlaceholder voice={message.type === "Voice"} meta={meta} hasCaption={!!message.content} />
             ))}

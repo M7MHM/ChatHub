@@ -398,6 +398,28 @@
     "dropHint": "Photos and documents up to {max}",
     "uploading": "Uploading",
     "cancelUpload": "Cancel upload",
+    "voice": {
+      "record": "Record voice message",
+      "recording": "Recording…",
+      "starting": "Starting the microphone…",
+      "cancel": "Cancel recording",
+      "send": "Send voice message",
+      "play": "Play voice message",
+      "pause": "Pause",
+      "seek": "Playback position",
+      "position": "{current} of {total}",
+      "retry": "Retry loading the voice message",
+      "loadFailed": "Couldn't load",
+      "errors": {
+        "unsupported": "This browser can't record audio.",
+        "insecure": "Voice messages need a secure (HTTPS) connection.",
+        "denied": "Microphone access is blocked. Allow it in your browser settings to record.",
+        "noMic": "No microphone was found.",
+        "busy": "The microphone is being used by another app.",
+        "failed": "Recording failed. Please try again.",
+        "tooShort": "Hold on a little longer — voice messages need at least 1 second."
+      }
+    },
     "remove": "Remove",
     "openImage": "Open photo",
     "closeViewer": "Close",
@@ -601,6 +623,7 @@
       "photo": "Photo",
       "file": "File",
       "voice": "Voice message",
+      "voiceWithDuration": "Voice message ({duration})",
       "deleted": "This message was deleted",
       "empty": "No messages yet"
     },

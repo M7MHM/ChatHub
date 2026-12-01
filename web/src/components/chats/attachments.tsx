@@ -1,6 +1,16 @@
 "use client"
 
-import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
 import Image from "next/image"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import {
@@ -12,6 +22,8 @@ import {
   FileType,
   ImageOff,
   LoaderCircle,
+  Pause,
+  Play,
   Presentation,
   RotateCw,
   X,
@@ -34,6 +46,14 @@ import {
 } from "@/lib/file-links"
 import { formatFileSize } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import {
+  claimPlayback,
+  formatDuration,
+  releasePlayback,
+  rememberVoiceDuration,
+  useVoiceDuration,
+  waveform,
+} from "@/lib/voice"
 import type { AttachmentResponse, MessageResponse } from "@/types/api"
 
 const MAX_IMAGE_HEIGHT = 320
@@ -156,6 +176,283 @@ function MetaOverlay({ children }: { children: ReactNode }) {
   )
 }
 
+const VOICE_BARS = 32
+const SEEK_STEP_SECONDS = 5
+const UNKNOWN_DURATION_SEEK = 1e101
+
+function VoicePlayer({
+  id,
+  src,
+  out,
+  meta,
+  leading,
+  failed = false,
+  onLoadError,
+  onRetry,
+}: {
+  id: string
+  src: string
+  out: boolean
+  meta: ReactNode
+  leading?: ReactNode
+  failed?: boolean
+  onLoadError?: () => void
+  onRetry?: () => void
+}) {
+  const t = useTranslations("chat.voice")
+  const audio = useRef<HTMLAudioElement>(null)
+  const fixing = useRef(false)
+  const known = useVoiceDuration(id)
+  const [measured, setMeasured] = useState<number | null>(null)
+  const [current, setCurrent] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const bars = useMemo(() => waveform(id, VOICE_BARS), [id])
+  const total = measured ?? known
+  const fraction = total ? Math.min(1, current / total) : 0
+
+  useEffect(() => {
+    const element = audio.current
+    return () => {
+      if (!element) return
+      element.pause()
+      releasePlayback(element)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    const tick = () => {
+      const element = audio.current
+      if (element && !fixing.current) setCurrent(element.currentTime)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing])
+
+  function keep(seconds: number) {
+    setMeasured(seconds)
+    rememberVoiceDuration(id, seconds)
+  }
+
+  function readDuration() {
+    const element = audio.current
+    if (!element) return
+    if (Number.isFinite(element.duration) && element.duration > 0) {
+      if (fixing.current) {
+        fixing.current = false
+        element.currentTime = 0
+      }
+      keep(element.duration)
+      return
+    }
+    if (element.duration === Infinity && !fixing.current) {
+      fixing.current = true
+      element.currentTime = UNKNOWN_DURATION_SEEK
+    }
+  }
+
+  function toggle() {
+    const element = audio.current
+    if (!element || failed) return
+    if (!element.paused) {
+      element.pause()
+      return
+    }
+    if (fixing.current) {
+      fixing.current = false
+      element.currentTime = 0
+    }
+    claimPlayback(element)
+    element.play().catch(() => setPlaying(false))
+  }
+
+  function seekTo(next: number) {
+    const element = audio.current
+    if (!element || !total) return
+    const time = Math.min(total, Math.max(0, next))
+    fixing.current = false
+    element.currentTime = time
+    setCurrent(time)
+  }
+
+  function onWaveClick(event: MouseEvent<HTMLDivElement>) {
+    if (!total) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width === 0) return
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
+    const offset = rtl ? rect.right - event.clientX : event.clientX - rect.left
+    seekTo((offset / rect.width) * total)
+  }
+
+  function onWaveKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!total) return
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
+    const forward = rtl ? "ArrowLeft" : "ArrowRight"
+    const backward = rtl ? "ArrowRight" : "ArrowLeft"
+    if (event.key === forward || event.key === "ArrowUp") seekTo(current + SEEK_STEP_SECONDS)
+    else if (event.key === backward || event.key === "ArrowDown") seekTo(current - SEEK_STEP_SECONDS)
+    else if (event.key === "Home") seekTo(0)
+    else if (event.key === "End") seekTo(total)
+    else return
+    event.preventDefault()
+  }
+
+  const shown = playing || current > 0 ? current : (total ?? 0)
+  const muted = out ? "text-bubble-out-foreground/70" : "text-muted-foreground"
+
+  return (
+    <div className="flex w-64 max-w-full min-w-0 flex-col">
+      <div className="flex min-w-0 items-center gap-3 py-0.5">
+        <audio
+          ref={audio}
+          src={src || undefined}
+          preload="metadata"
+          onLoadedMetadata={readDuration}
+          onDurationChange={readDuration}
+          onTimeUpdate={(event) => {
+            if (!fixing.current) setCurrent(event.currentTarget.currentTime)
+          }}
+          onPlay={(event) => {
+            claimPlayback(event.currentTarget)
+            setPlaying(true)
+          }}
+          onPause={() => setPlaying(false)}
+          onEnded={(event) => {
+            setPlaying(false)
+            event.currentTarget.currentTime = 0
+            setCurrent(0)
+            releasePlayback(event.currentTarget)
+          }}
+          onError={() => {
+            setPlaying(false)
+            onLoadError?.()
+          }}
+          className="hidden"
+        />
+        {leading ??
+          (failed ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              aria-label={t("retry")}
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 active:scale-[.94]",
+                out ? "bg-bubble-out-foreground/20" : "bg-foreground/10",
+              )}
+            >
+              <RotateCw aria-hidden className="size-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={playing ? t("pause") : t("play")}
+              aria-pressed={playing}
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale,background-color] duration-150 active:scale-[.94]",
+                out ? "bg-bubble-out-foreground text-bubble-out" : "bg-primary text-primary-foreground hover:bg-brand-strong",
+              )}
+            >
+              {playing ? (
+                <Pause aria-hidden className="size-4 fill-current" />
+              ) : (
+                <Play aria-hidden className="ms-0.5 size-4 fill-current rtl:-scale-x-100" />
+              )}
+            </button>
+          ))}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div
+            role="slider"
+            tabIndex={total && !failed ? 0 : -1}
+            aria-label={t("seek")}
+            aria-disabled={!total || failed}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total ?? 0)}
+            aria-valuenow={Math.round(current)}
+            aria-valuetext={t("position", { current: formatDuration(current), total: formatDuration(total ?? 0) })}
+            onClick={onWaveClick}
+            onKeyDown={onWaveKey}
+            className={cn(
+              "flex h-7 min-w-0 items-center justify-between gap-[2px] rounded-sm",
+              total && !failed ? "cursor-pointer" : "cursor-default",
+              !out && "text-brand-text",
+            )}
+          >
+            {bars.map((height, index) => (
+              <span
+                key={index}
+                aria-hidden
+                style={{ height: `${Math.round(height * 100)}%` }}
+                className={cn(
+                  "w-[3px] shrink-0 rounded-full bg-current transition-opacity duration-150",
+                  (index + 0.5) / VOICE_BARS <= fraction ? "opacity-100" : "opacity-55",
+                )}
+              />
+            ))}
+          </div>
+          <div className={cn("flex min-w-0 items-center justify-between gap-2 text-xs", muted)}>
+            <span dir="ltr" className="tabular-nums">
+              {failed ? t("loadFailed") : formatDuration(shown)}
+            </span>
+            {meta && <span className="-mt-1.5 shrink-0">{meta}</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function AttachmentVoice({
+  message,
+  attachment,
+  out,
+  meta,
+}: {
+  message: MessageResponse
+  attachment: AttachmentResponse
+  out: boolean
+  meta: ReactNode
+}) {
+  const queryClient = useQueryClient()
+  const src = fileUrl(attachment.url) ?? ""
+  const [refreshedFor, setRefreshedFor] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  function onLoadError() {
+    if (refreshedFor === message.id) {
+      setFailed(src)
+      return
+    }
+    setRefreshedFor(message.id)
+    refreshMessage(queryClient, message).then(
+      (fresh) => {
+        if (fileUrl(fresh.attachment?.url) === src) setFailed(src)
+      },
+      () => setFailed(src),
+    )
+  }
+
+  return (
+    <VoicePlayer
+      key={`${src}#${attempt}`}
+      id={message.id}
+      src={src}
+      out={out}
+      meta={message.content ? null : meta}
+      failed={failed === src}
+      onLoadError={onLoadError}
+      onRetry={() => {
+        setFailed(null)
+        setRefreshedFor(null)
+        setAttempt((value) => value + 1)
+      }}
+    />
+  )
+}
+
 export function LocalAttachment({
   message,
   attachment,
@@ -178,6 +475,18 @@ export function LocalAttachment({
     progress !== null && onCancel && uploading ? (
       <UploadRing progress={progress} onCancel={onCancel} className={className} />
     ) : null
+
+  if (message.type === "Voice") {
+    return (
+      <VoicePlayer
+        id={message.id}
+        src={attachment.url}
+        out
+        meta={message.content ? null : meta}
+        leading={ring("size-9") ?? undefined}
+      />
+    )
+  }
 
   if (message.type === "Image" && attachment.url) {
     const overlay = ring("size-12")

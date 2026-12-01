@@ -15,6 +15,7 @@ import type { AttachmentKind, PickedAttachment } from "@/lib/attachments"
 import { forgetFileUrl, moveImageSize, withStableUrl } from "@/lib/file-links"
 import { createLocalId } from "@/lib/local-id"
 import { resync } from "@/lib/query-sync"
+import { moveVoiceDuration, rememberVoiceDuration } from "@/lib/voice"
 import type { CursorPage, MemberReadState, MessageResponse, ReplyPreview } from "@/types/api"
 
 const PAGE_SIZE = 30
@@ -126,6 +127,7 @@ export function useSendMessage(conversationId: string) {
     },
     onSuccess: (message, outgoing) => {
       if (message.attachment) moveImageSize(outgoing.localId, message.attachment.fileId)
+      if (outgoing.attachment?.kind === "Voice") moveVoiceDuration(outgoing.localId, message.id)
       insertMessage(queryClient, { ...message, localId: outgoing.localId })
       touchConversation(queryClient, conversationId, message)
       if (outgoing.attachment) release(outgoing.localId, outgoing.attachment)
@@ -145,9 +147,15 @@ export function useSendMessage(conversationId: string) {
     }),
   })
 
-  function send(content: string, replyTo: ReplyPreview | null = null, picked: PickedAttachment | null = null) {
+  function send(
+    content: string,
+    replyTo: ReplyPreview | null = null,
+    picked: PickedAttachment | null = null,
+    durationMs?: number,
+  ) {
     const localId = createLocalId()
     if (picked) registerUpload(localId, picked.file)
+    if (durationMs) rememberVoiceDuration(localId, durationMs / 1000)
     mutation.mutate({
       localId,
       content,
