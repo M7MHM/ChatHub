@@ -47,6 +47,22 @@ export interface UserProfileResponse {
   isBlockedByMe: boolean;
 }
 
+export interface UsernameResponse {
+  username: string;
+  nextChangeAtUtc: string | null;
+}
+
+export interface UsernameAvailabilityResponse {
+  username: string;
+  available: boolean;
+  reason: "invalid" | "reserved" | "taken" | null;
+}
+
+export interface BlockedUserResponse {
+  user: UserSummary;
+  blockedAtUtc: string;
+}
+
 export interface AuthResponse {
   accessToken: string;
   accessTokenExpiresAtUtc: string;

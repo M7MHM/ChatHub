@@ -212,7 +212,7 @@ function Bubble({
       data-message-id={message.id}
       {...press}
       className={cn(
-        "group/bubble relative max-w-[86%] min-w-0 rounded-2xl px-3 pt-2 pb-1.5 text-[15px]/[1.5] shadow-elev md:max-w-[min(560px,78%)]",
+        "group/bubble relative max-w-[86%] min-w-0 rounded-2xl px-3 pt-2 pb-1.5 text-(length:--msg-size)/[1.5] shadow-elev md:max-w-[min(560px,78%)]",
         out ? "self-end bg-bubble-out text-bubble-out-foreground" : "self-start bg-bubble-in text-bubble-in-foreground",
         last && (out ? "rounded-ee-md" : "rounded-es-md"),
         message.local?.state === "failed" && "outline-2 outline-offset-2 outline-destructive",
