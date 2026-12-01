@@ -1,11 +1,19 @@
 import { useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
+import { toast } from "sonner"
 import {
+  addMember,
+  changeMemberRole,
+  conversationTitle,
   conversationsKey,
   deletePreview,
+  dropMember,
   editPreview,
   fetchMemberName,
   knownMemberName,
+  removeConversation,
   touchConversation,
   updateGroupInfo,
   updatePresence,
@@ -20,6 +28,7 @@ import {
   updateMessage,
   whenSendsSettle,
 } from "@/hooks/use-messages"
+import { isLeaving } from "@/hooks/use-groups"
 import { useRealtimeEvent } from "@/hooks/use-realtime"
 import { clearTyping, nameTypist, noteTyping, stopTyping } from "@/hooks/use-typing"
 import { resync } from "@/lib/query-sync"
@@ -55,6 +64,8 @@ function isMine(senderId: string | undefined) {
 
 export function useLiveUpdates() {
   const queryClient = useQueryClient()
+  const router = useRouter()
+  const t = useTranslations("chatInfo.toasts")
   const deliveredTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   useEffect(() => {
@@ -140,4 +151,18 @@ export function useLiveUpdates() {
   useRealtimeEvent("ConversationCreated", (item) => upsertConversation(queryClient, item))
 
   useRealtimeEvent("ConversationUpdated", (update) => updateGroupInfo(queryClient, update))
+
+  useRealtimeEvent("MemberAdded", (event) => addMember(queryClient, event))
+
+  useRealtimeEvent("MemberRoleChanged", (event) => changeMemberRole(queryClient, event, getSession()?.user.id))
+
+  useRealtimeEvent("MemberRemoved", ({ conversationId, userId, reason }) => {
+    dropMember(queryClient, conversationId, userId)
+    if (!isMine(userId)) return
+    const title = conversationTitle(queryClient, conversationId)
+    removeConversation(queryClient, conversationId)
+    if (isLeaving(conversationId) || openChat?.id !== conversationId) return
+    router.replace("/chats")
+    toast(reason === "Kicked" ? t("removedYou", { name: title }) : t("left", { name: title }))
+  })
 }

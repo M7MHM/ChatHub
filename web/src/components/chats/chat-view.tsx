@@ -26,8 +26,9 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { clearUnread, useConversationDetails, useConversations } from "@/hooks/use-conversations"
-import { ChatConfirmDialog, ChatMenu, type ConfirmKind } from "@/components/chats/chat-menu"
-import { useBlockedByMe, useChatSettings, type ChatSettingsAction } from "@/hooks/use-chat-settings"
+import { ChatInfoPanel, LeaveGroupDialog, usePresenceLabel } from "@/components/chats/chat-info"
+import { ChatConfirmDialog, ChatMenu, type ChatMenuAction, type ConfirmKind } from "@/components/chats/chat-menu"
+import { useBlockedByMe, useChatSettings } from "@/hooks/use-chat-settings"
 import { useDesktop } from "@/hooks/use-desktop"
 import { useOpenChat } from "@/hooks/use-live-updates"
 import { useMe } from "@/hooks/use-me"
@@ -45,7 +46,7 @@ import { useTypingSignal, useTypists, type Typist } from "@/hooks/use-typing"
 import { ApiError } from "@/lib/api"
 import { MAX_FILE_BYTES, checkAttachment, type PickedAttachment } from "@/lib/attachments"
 import { actionErrorReason, sendErrorKey } from "@/lib/chat-errors"
-import { daysBetween, formatDate, formatFileSize, formatTime } from "@/lib/format"
+import { formatFileSize } from "@/lib/format"
 import type { ConversationType, MessageResponse, UserSummary } from "@/types/api"
 
 interface Header {
@@ -67,7 +68,7 @@ function StatusLine({
   now: number
 }) {
   const t = useTranslations()
-  const locale = useLocale()
+  const presence = usePresenceLabel(header.type === "Direct" ? header.otherUser : null, now)
 
   if (typists.length > 0) {
     return (
@@ -83,27 +84,15 @@ function StatusLine({
     ) : null
   }
 
-  const other = header.otherUser
-  if (other?.isOnline) {
+  if (header.otherUser?.isOnline) {
     return (
       <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-online" />
-        {t("chat.online")}
+        {presence}
       </p>
     )
   }
-  if (other?.lastSeenUtc && now > 0) {
-    const seen = new Date(other.lastSeenUtc)
-    const days = daysBetween(seen, new Date(now))
-    const label =
-      days <= 0
-        ? t("chat.lastSeenToday", { time: formatTime(seen, locale) })
-        : days === 1
-          ? t("chat.lastSeenYesterday", { time: formatTime(seen, locale) })
-          : t("chat.lastSeenDate", { date: formatDate(seen, locale) })
-    return <p className="truncate text-[13px] text-muted-foreground">{label}</p>
-  }
-  return null
+  return presence ? <p className="truncate text-[13px] text-muted-foreground">{presence}</p> : null
 }
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files")
@@ -181,11 +170,19 @@ export function ChatView() {
   const runSetting = useChatSettings(id, otherUserId, (action, error) => {
     toast.error(t(`chatMenu.errors.${action}`, { reason: actionErrorReason(error) }))
   })
-  const menuActions: ChatSettingsAction[] = [muted ? "unmute" : "mute", "clear"]
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const isGroup = header?.type === "Group"
+  const menuActions: ChatMenuAction[] = [isGroup ? "groupInfo" : "contactInfo", muted ? "unmute" : "mute", "clear"]
   if (otherUserId) menuActions.push(blocked ? "unblock" : "block")
+  if (isGroup) menuActions.push("leave")
+  const mustTransfer =
+    details.data?.myRole === "Owner" && details.data.members.some((member) => member.user.id !== myId)
 
-  function chooseSetting(action: ChatSettingsAction) {
-    if (action === "mute" || action === "unmute") runSetting(action)
+  function chooseSetting(action: ChatMenuAction) {
+    if (action === "groupInfo" || action === "contactInfo") setInfoOpen(true)
+    else if (action === "leave") setLeaveOpen(true)
+    else if (action === "mute" || action === "unmute") runSetting(action)
     else setConfirm(action)
   }
 
@@ -354,125 +351,148 @@ export function ChatView() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex min-h-16 shrink-0 items-center gap-3 border-b bg-header px-3 md:min-h-[72px] md:px-5">
-        <Button variant="ghost" size="icon" aria-label={t("chats.back")} onClick={backToList} className="md:hidden">
-          <ArrowLeft className="rtl:-scale-x-100" />
-        </Button>
-        {header ? (
-          <>
-            <UserAvatar size="sm" id={header.otherUser?.id ?? id} name={header.title} src={header.imageUrl} />
-            <div className="min-w-0 flex-1">
-              <h1 dir="auto" className="w-fit max-w-full truncate text-base font-semibold">
-                {header.title}
-              </h1>
-              <StatusLine
-                header={header}
-                memberCount={details.data?.members.length ?? null}
-                typists={typists}
-                now={now}
-              />
-            </div>
-          </>
-        ) : (
-          !missing &&
-          !failed && (
-            <>
-              <Skeleton className="size-[42px] shrink-0 rounded-full" />
-              <Skeleton className="h-4 w-32" />
-            </>
-          )
-        )}
-        {header && <ChatMenu actions={menuActions} onChoose={chooseSetting} />}
-      </header>
-      <ConnectingBar className="md:hidden" />
+    <div className="flex h-full">
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <header className="flex min-h-16 shrink-0 items-center gap-3 border-b bg-header px-3 md:min-h-[72px] md:px-5">
+          <Button variant="ghost" size="icon" aria-label={t("chats.back")} onClick={backToList} className="md:hidden">
+            <ArrowLeft className="rtl:-scale-x-100" />
+          </Button>
+          {header ? (
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={infoOpen}
+              className="-ms-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 ps-2 text-start transition-colors duration-150 hover:bg-accent/60"
+            >
+              <UserAvatar size="sm" id={header.otherUser?.id ?? id} name={header.title} src={header.imageUrl} />
+              <div className="min-w-0 flex-1">
+                <h1 dir="auto" className="w-fit max-w-full truncate text-base font-semibold">
+                  {header.title}
+                </h1>
+                <StatusLine
+                  header={header}
+                  memberCount={details.data?.members.length ?? null}
+                  typists={typists}
+                  now={now}
+                />
+              </div>
+            </button>
+          ) : (
+            !missing &&
+            !failed && (
+              <>
+                <Skeleton className="size-[42px] shrink-0 rounded-full" />
+                <Skeleton className="h-4 w-32" />
+              </>
+            )
+          )}
+          {header && <ChatMenu actions={menuActions} onChoose={chooseSetting} />}
+        </header>
+        <ConnectingBar className="md:hidden" />
 
-      <div
-        onDragEnter={onDragEnter}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        className="relative flex min-h-0 flex-1 flex-col bg-panel bg-chat"
-      >
-        {dragging && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-3 z-30 flex animate-pop flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-primary bg-panel/90 p-6 text-center motion-reduce:animate-none"
-          >
-            <span className="flex size-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
-              <Upload className="size-7" />
-            </span>
-            <p className="text-[15px] font-semibold">{t("chat.dropTitle")}</p>
-            <p className="text-[13px] text-muted-foreground">
-              {t("chat.dropHint", { max: formatFileSize(MAX_FILE_BYTES, locale) })}
-            </p>
-          </div>
-        )}
-        {missing && <p className="m-auto p-6 text-sm text-muted-foreground">{t("chats.notFound")}</p>}
-        {failed && (
-          <div role="alert" className="m-auto flex flex-col items-center gap-3 p-6 text-center">
-            <p className="text-sm text-muted-foreground">{t("chat.loadError")}</p>
-            <Button variant="outline" onClick={() => void details.refetch()}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        )}
-        {header && (
-          <>
-            {history.isPending ? (
-              <MessagesSkeleton />
-            ) : history.isLoadingError ? (
-              <div role="alert" className="m-auto flex flex-col items-center gap-3 p-6 text-center">
-                <p className="text-sm text-muted-foreground">{t("chat.messagesError")}</p>
-                <Button variant="outline" onClick={() => void history.refetch()}>
-                  {t("common.retry")}
-                </Button>
-              </div>
-            ) : (
-              <MessageList
-                messages={[...history.messages, ...pending]}
-                readState={readState.data ?? []}
-                myId={myId}
-                isGroup={header.type === "Group"}
-                typing={typists.length > 0}
-                now={new Date(now)}
-                hasOlder={history.hasNextPage}
-                loadingOlder={history.isFetchingNextPage}
-                olderFailed={history.isFetchNextPageError}
-                onLoadOlder={() => void history.fetchNextPage()}
-                onIncomingVisible={onIncomingVisible}
-                onPinnedChange={(pinned) => {
-                  atBottom.current = pinned
-                }}
-                onAction={onAction}
-              />
-            )}
-            {blocked ? (
-              <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t bg-header p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-                  <Ban aria-hidden className="size-4 shrink-0" />
-                  {t("chatMenu.blockedBar")}
-                </p>
-                <Button variant="outline" onClick={() => setConfirm("unblock")}>
-                  {t("chatMenu.unblock")}
-                </Button>
-              </div>
-            ) : (
-              <Composer
-                mode={activeMode}
-                myId={myId}
-                attachment={attachment}
-                onSend={send}
-                onTyping={typingSignal.typed}
-                onCancelMode={() => setMode(null)}
-                onEditLast={editLast}
-                onAttach={attach}
-                onRemoveAttachment={() => setAttachment(null)}
-              />
-            )}
-          </>
-        )}
+        <div
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+          className="relative flex min-h-0 flex-1 flex-col bg-panel bg-chat"
+        >
+          {dragging && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-3 z-30 flex animate-pop flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-primary bg-panel/90 p-6 text-center motion-reduce:animate-none"
+            >
+              <span className="flex size-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
+                <Upload className="size-7" />
+              </span>
+              <p className="text-[15px] font-semibold">{t("chat.dropTitle")}</p>
+              <p className="text-[13px] text-muted-foreground">
+                {t("chat.dropHint", { max: formatFileSize(MAX_FILE_BYTES, locale) })}
+              </p>
+            </div>
+          )}
+          {missing && <p className="m-auto p-6 text-sm text-muted-foreground">{t("chats.notFound")}</p>}
+          {failed && (
+            <div role="alert" className="m-auto flex flex-col items-center gap-3 p-6 text-center">
+              <p className="text-sm text-muted-foreground">{t("chat.loadError")}</p>
+              <Button variant="outline" onClick={() => void details.refetch()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          )}
+          {header && (
+            <>
+              {history.isPending ? (
+                <MessagesSkeleton />
+              ) : history.isLoadingError ? (
+                <div role="alert" className="m-auto flex flex-col items-center gap-3 p-6 text-center">
+                  <p className="text-sm text-muted-foreground">{t("chat.messagesError")}</p>
+                  <Button variant="outline" onClick={() => void history.refetch()}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              ) : (
+                <MessageList
+                  messages={[...history.messages, ...pending]}
+                  readState={readState.data ?? []}
+                  myId={myId}
+                  isGroup={header.type === "Group"}
+                  typing={typists.length > 0}
+                  now={new Date(now)}
+                  hasOlder={history.hasNextPage}
+                  loadingOlder={history.isFetchingNextPage}
+                  olderFailed={history.isFetchNextPageError}
+                  onLoadOlder={() => void history.fetchNextPage()}
+                  onIncomingVisible={onIncomingVisible}
+                  onPinnedChange={(pinned) => {
+                    atBottom.current = pinned
+                  }}
+                  onAction={onAction}
+                />
+              )}
+              {blocked ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t bg-header p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                    <Ban aria-hidden className="size-4 shrink-0" />
+                    {t("chatMenu.blockedBar")}
+                  </p>
+                  <Button variant="outline" onClick={() => setConfirm("unblock")}>
+                    {t("chatMenu.unblock")}
+                  </Button>
+                </div>
+              ) : (
+                <Composer
+                  mode={activeMode}
+                  myId={myId}
+                  attachment={attachment}
+                  onSend={send}
+                  onTyping={typingSignal.typed}
+                  onCancelMode={() => setMode(null)}
+                  onEditLast={editLast}
+                  onAttach={attach}
+                  onRemoveAttachment={() => setAttachment(null)}
+                />
+              )}
+            </>
+          )}
+        </div>
       </div>
+
+      {header && (
+        <ChatInfoPanel
+          open={infoOpen}
+          onOpenChange={setInfoOpen}
+          isGroup={isGroup}
+          details={details.data}
+          loadError={details.isError}
+          onRetry={() => void details.refetch()}
+          otherUser={header.type === "Direct" ? header.otherUser : null}
+          myId={myId}
+          now={now}
+          onLeave={() => setLeaveOpen(true)}
+        />
+      )}
 
       <ChatConfirmDialog
         kind={confirm}
@@ -508,6 +528,16 @@ export function ChatView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {isGroup && (
+        <LeaveGroupDialog
+          open={leaveOpen}
+          onOpenChange={setLeaveOpen}
+          conversationId={id}
+          title={header?.title ?? ""}
+          mustTransfer={mustTransfer}
+        />
+      )}
     </div>
   )
 }

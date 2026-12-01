@@ -61,6 +61,59 @@ export function actionErrorReason(error: unknown): ActionErrorReason {
   return isRetryable(error) ? "network" : "other";
 }
 
+export type GroupErrorKey =
+  | "blocked"
+  | "guestRestricted"
+  | "userNotFound"
+  | "notMember"
+  | "notFound"
+  | "self"
+  | "alreadyMember"
+  | "ownerMustTransfer"
+  | "notAllowed"
+  | "titleInvalid"
+  | "unsupportedFile"
+  | "fileTooLarge"
+  | "fileContentMismatch"
+  | "fileEmpty"
+  | "fileUnavailable"
+  | "network"
+  | "generic";
+
+const groupByCode: Record<string, GroupErrorKey> = {
+  "Conversation.Blocked": "blocked",
+  "Conversation.NotMember": "notMember",
+  "Conversation.NotFound": "notFound",
+  "Conversation.CannotChatWithSelf": "self",
+  "Guest.Restricted": "guestRestricted",
+  "User.NotFound": "userNotFound",
+  "File.NotFound": "fileUnavailable",
+  "File.NotOwned": "fileUnavailable",
+  "File.WrongPurpose": "fileUnavailable",
+  "File.AlreadyAttached": "fileUnavailable",
+  "File.TypeMismatch": "unsupportedFile",
+};
+
+const ruleProblems: [RegExp, GroupErrorKey][] = [
+  [/already a member/i, "alreadyMember"],
+  [/transfer ownership before leaving/i, "ownerMustTransfer"],
+  [/not an active member/i, "notMember"],
+];
+
+export function groupErrorKey(error: unknown): GroupErrorKey {
+  if (error instanceof ApiError) {
+    const known = error.code ? groupByCode[error.code] : undefined;
+    if (known) return known;
+    const upload = uploadProblem(error);
+    if (upload === "unsupportedFile" || upload === "fileTooLarge" || upload === "fileContentMismatch" || upload === "fileEmpty")
+      return upload;
+    if (error.status === 422) return ruleProblems.find(([pattern]) => pattern.test(error.detail ?? ""))?.[1] ?? "notAllowed";
+    if (error.status === 400 && Object.keys(error.errors ?? {}).some((field) => field.toLowerCase() === "title"))
+      return "titleInvalid";
+  }
+  return isRetryable(error) ? "network" : "generic";
+}
+
 export function sendErrorKey(error: unknown): SendErrorKey {
   if (error instanceof ApiError) {
     const known = (error.code ? byCode[error.code] : undefined) ?? uploadProblem(error);

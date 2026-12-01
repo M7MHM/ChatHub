@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { Ban, Bell, BellOff, EllipsisVertical, Eraser, UserCheck, type LucideIcon } from "lucide-react"
+import { Ban, Bell, BellOff, EllipsisVertical, Eraser, Info, LogOut, UserCheck, type LucideIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import {
   AlertDialog,
@@ -22,26 +22,31 @@ import { cn } from "@/lib/utils"
 
 export type ConfirmKind = "clear" | "block" | "unblock"
 
-const icons: Record<ChatSettingsAction, LucideIcon> = {
+export type ChatMenuAction = ChatSettingsAction | "groupInfo" | "contactInfo" | "leave"
+
+const icons: Record<ChatMenuAction, LucideIcon> = {
+  groupInfo: Info,
+  contactInfo: Info,
   mute: BellOff,
   unmute: Bell,
   clear: Eraser,
   block: Ban,
   unblock: UserCheck,
+  leave: LogOut,
 }
 
-const destructive = (action: ChatSettingsAction) => action === "clear" || action === "block"
+const destructive = (action: ChatMenuAction) => action === "clear" || action === "block" || action === "leave"
 
 export function ChatMenu({
   actions,
   onChoose,
 }: {
-  actions: ChatSettingsAction[]
-  onChoose: (action: ChatSettingsAction) => void
+  actions: ChatMenuAction[]
+  onChoose: (action: ChatMenuAction) => void
 }) {
   const t = useTranslations()
   const desktop = useDesktop()
-  const chosen = useRef<ChatSettingsAction | null>(null)
+  const chosen = useRef<ChatMenuAction | null>(null)
 
   function run(event: Event) {
     const next = chosen.current
@@ -72,7 +77,7 @@ export function ChatMenu({
                   chosen.current = action
                 }}
               >
-                <Icon aria-hidden />
+                <Icon aria-hidden className={cn(action === "leave" && "rtl:-scale-x-100")} />
                 {t(`chatMenu.${action}`)}
               </DropdownMenuItem>
             )
@@ -104,7 +109,11 @@ export function ChatMenu({
                 >
                   <Icon
                     aria-hidden
-                    className={cn("size-5 shrink-0", destructive(action) ? "text-destructive" : "text-muted-foreground")}
+                    className={cn(
+                      "size-5 shrink-0",
+                      destructive(action) ? "text-destructive" : "text-muted-foreground",
+                      action === "leave" && "rtl:-scale-x-100",
+                    )}
                   />
                   {t(`chatMenu.${action}`)}
                 </button>

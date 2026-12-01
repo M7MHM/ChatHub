@@ -8,6 +8,8 @@ import type {
   ConversationUpdatedEvent,
   CursorPage,
   LastMessagePreview,
+  MemberAddedEvent,
+  MemberRoleChangedEvent,
   MessageResponse,
   PresenceChangedEvent,
   UserSummary,
@@ -323,6 +325,88 @@ export function knownMemberName(queryClient: QueryClient, conversationId: string
   if (item?.otherUser?.id === userId) return item.otherUser.displayName
   if (item?.lastMessage?.senderId === userId) return item.lastMessage.senderName
   return null
+}
+
+export function fetchDetails(queryClient: QueryClient, conversationId: string) {
+  return queryClient.fetchQuery(detailsQuery(conversationId))
+}
+
+export function refreshDetails(queryClient: QueryClient, conversationId: string) {
+  return queryClient.invalidateQueries({ queryKey: detailsKey(conversationId), exact: true })
+}
+
+export function addConversation(queryClient: QueryClient, details: ConversationDetailsResponse) {
+  const data = listOf(queryClient)
+  if (!data || findItem(data, details.id)) return
+  const item = itemFromDetails(details)
+  if (item) upsertConversation(queryClient, item)
+}
+
+export function hasConversation(queryClient: QueryClient, conversationId: string) {
+  const data = listOf(queryClient)
+  return data ? findItem(data, conversationId) !== undefined : false
+}
+
+export function conversationTitle(queryClient: QueryClient, conversationId: string) {
+  const data = listOf(queryClient)
+  const item = data && findItem(data, conversationId)
+  return item?.title ?? queryClient.getQueryData<ConversationDetailsResponse>(detailsKey(conversationId))?.title ?? ""
+}
+
+export function removeConversation(queryClient: QueryClient, conversationId: string) {
+  const data = listOf(queryClient)
+  if (!data || !findItem(data, conversationId)) return
+  saveList(queryClient, {
+    ...data,
+    pages: data.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== conversationId) })),
+  })
+}
+
+function patchDetailsCache(
+  queryClient: QueryClient,
+  conversationId: string,
+  change: (details: ConversationDetailsResponse) => ConversationDetailsResponse,
+) {
+  const key = detailsKey(conversationId)
+  const details = queryClient.getQueryData<ConversationDetailsResponse>(key)
+  if (!details) return
+  const next = change(details)
+  if (next === details) return
+  queryClient.setQueryData(key, next)
+  resync(queryClient, key)
+}
+
+export function addMember(queryClient: QueryClient, { conversationId, member, role }: MemberAddedEvent) {
+  patchDetailsCache(queryClient, conversationId, (details) =>
+    details.members.some((entry) => entry.user.id === member.id)
+      ? details
+      : { ...details, members: [...details.members, { user: member, role, joinedAtUtc: new Date().toISOString() }] },
+  )
+}
+
+export function dropMember(queryClient: QueryClient, conversationId: string, userId: string) {
+  patchDetailsCache(queryClient, conversationId, (details) =>
+    details.members.some((entry) => entry.user.id === userId)
+      ? { ...details, members: details.members.filter((entry) => entry.user.id !== userId) }
+      : details,
+  )
+}
+
+export function changeMemberRole(
+  queryClient: QueryClient,
+  { conversationId, userId, role }: MemberRoleChangedEvent,
+  myId: string | undefined,
+) {
+  patchDetailsCache(queryClient, conversationId, (details) => {
+    const member = details.members.find((entry) => entry.user.id === userId)
+    const myRole = userId === myId ? role : details.myRole
+    if (member?.role === role && myRole === details.myRole) return details
+    return {
+      ...details,
+      myRole,
+      members: details.members.map((entry) => (entry.user.id === userId ? { ...entry, role } : entry)),
+    }
+  })
 }
 
 export async function fetchMemberName(queryClient: QueryClient, conversationId: string, userId: string) {

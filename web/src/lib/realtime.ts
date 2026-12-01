@@ -10,6 +10,9 @@ import { getAccessToken, refreshAccessToken } from "@/lib/session";
 import type {
   ConversationListItem,
   ConversationUpdatedEvent,
+  MemberAddedEvent,
+  MemberRemovedEvent,
+  MemberRoleChangedEvent,
   MessageDeletedEvent,
   MessageResponse,
   MessagesDeliveredEvent,
@@ -32,6 +35,9 @@ export interface RealtimeEvents {
   ProfileUpdated: UserSummary;
   ConversationCreated: ConversationListItem;
   ConversationUpdated: ConversationUpdatedEvent;
+  MemberAdded: MemberAddedEvent;
+  MemberRemoved: MemberRemovedEvent;
+  MemberRoleChanged: MemberRoleChangedEvent;
 }
 
 export interface RealtimeMethods {
