@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { AuthNotice } from "@/components/auth/auth-notice";
 import { BrandMark } from "@/components/brand-mark";
 import { LanguageToggle } from "@/components/language-toggle";
+import { QueryProvider } from "@/components/query-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +65,9 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
         <main className="flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-[420px] animate-pop motion-reduce:animate-none">{children}</div>
+          <div className="w-full max-w-[420px] animate-pop motion-reduce:animate-none">
+            <QueryProvider>{children}</QueryProvider>
+          </div>
         </main>
       </div>
       <AuthNotice />

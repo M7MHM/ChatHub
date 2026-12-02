@@ -41,10 +41,6 @@ export function rememberVoiceDuration(key: string, seconds: number): void {
   notifyDurations();
 }
 
-export function knownVoiceDuration(key: string): number | null {
-  return durations.get(key) ?? null;
-}
-
 export function moveVoiceDuration(from: string, to: string): void {
   const seconds = durations.get(from);
   if (seconds === undefined) return;

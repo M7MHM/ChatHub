@@ -15,8 +15,7 @@
     "continueAsGuest": "المتابعة كضيف",
     "identifier": {
       "label": "البريد الإلكتروني أو رقم الهاتف أو اسم المستخدم",
-      "placeholder": "you@example.com",
-      "hint": "مثال: <ltr>{username}</ltr> أو <ltr>{phone}</ltr>"
+      "placeholder": "you@example.com"
     },
     "password": {
       "label": "كلمة المرور",
@@ -126,7 +125,6 @@
       "generic": "حدث خطأ ما. حاول مرة أخرى."
     },
     "placeholder": {
-      "comingSoon": "هذه الصفحة قادمة قريبًا.",
       "backToLogin": "العودة إلى تسجيل الدخول"
     },
     "art": {
@@ -351,8 +349,6 @@
     }
   },
   "chat": {
-    "today": "اليوم",
-    "search": "بحث",
     "send": "إرسال",
     "status": {
       "sending": "جارٍ الإرسال",
@@ -642,26 +638,5 @@
   },
   "realtime": {
     "connecting": "جارٍ الاتصال…"
-  },
-  "preview": {
-    "subtitle": "معاينة الأنماط (مؤقتة)",
-    "sections": {
-      "buttons": "الأزرار",
-      "input": "حقل الإدخال",
-      "settings": "بطاقة الإعدادات",
-      "chat": "المحادثة"
-    },
-    "variants": {
-      "default": "أساسي",
-      "ghost": "شفّاف",
-      "outline": "بإطار",
-      "destructive": "خطِر"
-    },
-    "messages": {
-      "m1": "مرحبًا! هل وصل الإصدار الجديد إلى بيئة الاختبار؟",
-      "m2": "قائمة المحادثات أصبحت أسرع بكثير.",
-      "m3": "نعم، نُشر قبل ساعة.",
-      "m4": "جرّب زر المظهر في الأعلى. الوضع الداكن هو الافتراضي الآن."
-    }
   }
 }

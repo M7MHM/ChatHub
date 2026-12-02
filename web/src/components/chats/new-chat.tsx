@@ -154,7 +154,7 @@ function DirectStep({ onNewGroup, onDone }: { onNewGroup: () => void; onDone: ()
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-[15px] font-semibold">{t("newChat.newGroup")}</span>
-            <span className="truncate text-[13px] text-muted-foreground">{t("newChat.newGroupSub")}</span>
+            <span className="truncate text-[13px]/5 text-muted-foreground">{t("newChat.newGroupSub")}</span>
           </span>
           <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100" />
         </button>

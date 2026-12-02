@@ -24,8 +24,11 @@ function patchMe(queryClient: QueryClient, change: Partial<MeResponse>) {
   return previous
 }
 
-async function syncMe(queryClient: QueryClient) {
-  await queryClient.invalidateQueries({ queryKey: meKey, exact: true })
+function refetchMe(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: meKey, exact: true })
+}
+
+function shareMe(queryClient: QueryClient) {
   const me = queryClient.getQueryData<MeResponse>(meKey)
   if (me) {
     updateProfile(queryClient, {
@@ -50,16 +53,17 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ displayName, bio, avatar, removeAvatar }: ProfileChange) => {
-      let avatarFileId: string | null = null
+      let uploaded: FileResponse | null = null
       if (avatar) {
         const form = new FormData()
         form.append("file", avatar.file, avatar.file.name)
-        avatarFileId = (await apiUpload<FileResponse>("/api/files", form, { query: { purpose: "Avatar" } })).id
+        uploaded = await apiUpload<FileResponse>("/api/files", form, { query: { purpose: "Avatar" } })
       }
       await api<void>("/api/users/me", {
         method: "PUT",
-        body: { displayName, bio, avatarFileId, removeAvatar: removeAvatar ?? false },
+        body: { displayName, bio, avatarFileId: uploaded?.id ?? null, removeAvatar: removeAvatar ?? false },
       })
+      return uploaded ? uploaded.url : removeAvatar ? null : undefined
     },
     onMutate: async ({ displayName, bio, avatar, removeAvatar }) => {
       await queryClient.cancelQueries({ queryKey: meKey, exact: true })
@@ -68,10 +72,14 @@ export function useUpdateProfile() {
       else if (removeAvatar) change.avatarUrl = null
       return patchMe(queryClient, change)
     },
+    onSuccess: (avatarUrl, { displayName, bio }) => {
+      patchMe(queryClient, avatarUrl === undefined ? { displayName, bio } : { displayName, bio, avatarUrl })
+      shareMe(queryClient)
+    },
     onError: (_error, _change, previous) => {
       if (previous) queryClient.setQueryData(meKey, previous)
+      void refetchMe(queryClient)
     },
-    onSettled: () => syncMe(queryClient),
   })
 }
 
@@ -97,8 +105,9 @@ export function useChangeUsername() {
     mutationFn: (username: string) => api<UsernameResponse>("/api/users/me/username", { method: "PUT", body: { username } }),
     onSuccess: ({ username, nextChangeAtUtc }) => {
       patchMe(queryClient, { username, usernameChangeAvailableAtUtc: nextChangeAtUtc })
+      shareMe(queryClient)
     },
-    onSettled: () => syncMe(queryClient),
+    onError: () => refetchMe(queryClient),
   })
 }
 
@@ -112,8 +121,8 @@ function useMeToggle(path: string, field: "showLastSeen" | "emailNotificationsEn
     },
     onError: (_error, _value, previous) => {
       if (previous) queryClient.setQueryData(meKey, previous)
+      void refetchMe(queryClient)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: meKey, exact: true }),
   })
 }
 

@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { queryOptions, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { api } from "@/lib/api"
 import { resync } from "@/lib/query-sync"
 import type {
@@ -62,7 +63,11 @@ export function useConversations() {
       .flatMap((page) => page.items)
       .filter((item) => !seen.has(item.id) && seen.add(item.id))
   }, [query.data])
+  const hydrated = useHydrated()
 
+  if (!hydrated) {
+    return { ...query, data: undefined, status: "pending", isPending: true, isSuccess: false, isError: false, isLoadingError: false, items: [] } as typeof query & { items: ConversationListItem[] }
+  }
   return { ...query, items }
 }
 
