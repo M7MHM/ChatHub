@@ -17,8 +17,11 @@ export class SessionError extends Error {
   }
 }
 
+const LOGOUT_TIMEOUT_MS = 6_000;
+
 let current: Session | null = null;
 let expiresAt = 0;
+let generation = 0;
 let localQueue: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
 
@@ -52,10 +55,12 @@ async function toError(response: Response): Promise<SessionError> {
 }
 
 async function fetchSession(rejectedToken?: string): Promise<Session | null> {
+  const startedAt = generation;
   const response = await fetch("/api/session", {
     cache: "no-store",
     headers: rejectedToken ? { "X-Rejected-Token": rejectedToken } : undefined,
   });
+  if (startedAt !== generation) return null;
   if (response.status === 401) {
     setSession(null);
     return null;
@@ -137,13 +142,10 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
   });
 }
 
-export function logout(): Promise<void> {
-  return withLock(async () => {
-    try {
-      const response = await fetch("/api/session/logout", { method: "POST" });
-      if (!response.ok) throw await toError(response);
-    } finally {
-      setSession(null, true);
-    }
-  });
+export async function logout(): Promise<void> {
+  generation += 1;
+  setSession(null, true);
+  await fetch("/api/session/logout", { method: "POST", signal: AbortSignal.timeout(LOGOUT_TIMEOUT_MS) }).catch(
+    () => undefined,
+  );
 }

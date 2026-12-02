@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { useMe } from "@/hooks/use-me"
-import { authErrorKey, type AuthErrorKey } from "@/lib/auth-errors"
 import { logout } from "@/lib/session"
 
 export function LogoutRow() {
@@ -26,18 +25,11 @@ export function LogoutRow() {
   const { data: me } = useMe()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<AuthErrorKey | null>(null)
 
   async function confirm() {
     setPending(true)
-    setError(null)
-    try {
-      await logout()
-      router.replace("/login")
-    } catch (cause) {
-      setError(authErrorKey(cause))
-      setPending(false)
-    }
+    await logout()
+    router.replace("/login")
   }
 
   return (
@@ -46,7 +38,6 @@ export function LogoutRow() {
       onOpenChange={(next) => {
         if (pending) return
         setOpen(next)
-        if (!next) setError(null)
       }}
     >
       <AlertDialogTrigger asChild>
@@ -73,11 +64,6 @@ export function LogoutRow() {
             {me?.isGuest ? t("settings.logout.guestBody") : t("settings.logout.body")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {error && (
-          <p role="alert" className="text-[13px] text-destructive">
-            {t(`auth.errors.${error}`)}
-          </p>
-        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{t("settings.logout.cancel")}</AlertDialogCancel>
           <AlertDialogAction

@@ -326,7 +326,7 @@ export function DeleteAccountRow() {
       return
     }
     leaveNotice("accountDeleted")
-    await logout().catch(() => undefined)
+    await logout()
     router.replace("/login")
   }
 

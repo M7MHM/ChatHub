@@ -55,7 +55,12 @@ export function rejectCrossSite(request: Request): Response | null {
   return problem(403, "Session.CrossSite", "Cross-site session requests are not allowed.");
 }
 
-export async function postBackend(path: string, body?: unknown, accessToken?: string): Promise<Response | null> {
+export async function postBackend(
+  path: string,
+  body?: unknown,
+  accessToken?: string,
+  timeoutMs?: number,
+): Promise<Response | null> {
   const base = process.env.BACKEND_URL;
   if (!base) throw new Error("BACKEND_URL is not set.");
 
@@ -68,6 +73,7 @@ export async function postBackend(path: string, body?: unknown, accessToken?: st
       method: "POST",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return null;
