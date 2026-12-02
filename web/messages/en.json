@@ -406,6 +406,8 @@
       "position": "{current} of {total}",
       "retry": "Retry loading the voice message",
       "loadFailed": "Couldn't load",
+      "unsupported": "Can't play this voice note on this device",
+      "download": "Download voice note",
       "errors": {
         "unsupported": "This browser can't record audio.",
         "insecure": "Voice messages need a secure (HTTPS) connection.",

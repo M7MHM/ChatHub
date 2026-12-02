@@ -4,7 +4,12 @@ import { SUPPORTED_CONTENT_TYPES } from "@/lib/attachments";
 export const VOICE_MAX_MS = 5 * 60_000;
 export const VOICE_MIN_MS = 1_000;
 
-const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"] as const;
+const RECORDER_TYPES = [
+  "audio/mp4;codecs=mp4a.40.2",
+  "audio/mp4",
+  "audio/webm;codecs=opus",
+  "audio/ogg;codecs=opus",
+] as const;
 
 export function pickRecorderType(): string | null {
   if (typeof MediaRecorder === "undefined") return null;
@@ -13,6 +18,11 @@ export function pickRecorderType(): string | null {
 
 export function baseContentType(type: string): string {
   return type.split(";")[0].trim().toLowerCase();
+}
+
+export function cannotPlay(contentType: string | undefined): boolean {
+  if (!contentType || typeof document === "undefined") return false;
+  return document.createElement("audio").canPlayType(baseContentType(contentType)) === "";
 }
 
 export function voiceFile(chunks: Blob[], recorderType: string): File {

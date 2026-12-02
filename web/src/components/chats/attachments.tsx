@@ -26,6 +26,7 @@ import {
   Play,
   Presentation,
   RotateCw,
+  VolumeX,
   X,
   type LucideIcon,
 } from "lucide-react"
@@ -47,6 +48,7 @@ import {
 import { formatFileSize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
+  cannotPlay,
   claimPlayback,
   formatDuration,
   releasePlayback,
@@ -179,57 +181,106 @@ function MetaOverlay({ children }: { children: ReactNode }) {
 const VOICE_BARS = 32
 const SEEK_STEP_SECONDS = 5
 const UNKNOWN_DURATION_SEEK = 1e101
+const DURATION_FIX_TIMEOUT_MS = 3_000
+const OVERRUN_TOLERANCE_SECONDS = 0.25
+
+const finiteDuration = (element: HTMLAudioElement) =>
+  Number.isFinite(element.duration) && element.duration > 0 ? element.duration : null
 
 function VoicePlayer({
   id,
   src,
+  contentType,
   out,
   meta,
   leading,
   failed = false,
   onLoadError,
   onRetry,
+  onDownload,
+  downloading = false,
 }: {
   id: string
   src: string
+  contentType?: string
   out: boolean
   meta: ReactNode
   leading?: ReactNode
   failed?: boolean
   onLoadError?: () => void
   onRetry?: () => void
+  onDownload?: () => void
+  downloading?: boolean
 }) {
   const t = useTranslations("chat.voice")
   const audio = useRef<HTMLAudioElement>(null)
   const fixing = useRef(false)
+  const fixTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const known = useVoiceDuration(id)
   const [measured, setMeasured] = useState<number | null>(null)
   const [current, setCurrent] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [progressing, setProgressing] = useState(false)
+  const [unsupported, setUnsupported] = useState(() => cannotPlay(contentType))
   const bars = useMemo(() => waveform(id, VOICE_BARS), [id])
-  const total = measured ?? known
+  const total = unsupported ? null : (measured ?? known)
   const fraction = total ? Math.min(1, current / total) : 0
+  const disabled = failed || unsupported
 
   useEffect(() => {
     const element = audio.current
+    const timer = fixTimer
     return () => {
+      clearTimeout(timer.current)
       if (!element) return
       element.pause()
       releasePlayback(element)
     }
   }, [])
 
+  function stop(element: HTMLAudioElement) {
+    element.pause()
+    if (Number.isFinite(element.duration)) element.currentTime = 0
+    setPlaying(false)
+    setProgressing(false)
+    setCurrent(0)
+    releasePlayback(element)
+  }
+
+  function giveUp() {
+    clearTimeout(fixTimer.current)
+    fixing.current = false
+    const element = audio.current
+    if (element) stop(element)
+    setUnsupported(true)
+  }
+
+  function sync(element: HTMLAudioElement) {
+    if (fixing.current) return
+    const limit = finiteDuration(element)
+    const time = element.currentTime
+    if (limit === null) {
+      if (!element.paused) giveUp()
+      return
+    }
+    if (time > limit + OVERRUN_TOLERANCE_SECONDS) {
+      stop(element)
+      return
+    }
+    setCurrent(Math.min(time, limit))
+  }
+
   useEffect(() => {
-    if (!playing) return
+    if (!progressing) return
     let frame = 0
     const tick = () => {
       const element = audio.current
-      if (element && !fixing.current) setCurrent(element.currentTime)
+      if (element) sync(element)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing])
+  })
 
   function keep(seconds: number) {
     setMeasured(seconds)
@@ -239,40 +290,42 @@ function VoicePlayer({
   function readDuration() {
     const element = audio.current
     if (!element) return
-    if (Number.isFinite(element.duration) && element.duration > 0) {
+    const duration = finiteDuration(element)
+    if (duration !== null) {
       if (fixing.current) {
+        clearTimeout(fixTimer.current)
         fixing.current = false
         element.currentTime = 0
       }
-      keep(element.duration)
+      keep(duration)
       return
     }
     if (element.duration === Infinity && !fixing.current) {
       fixing.current = true
+      clearTimeout(fixTimer.current)
+      fixTimer.current = setTimeout(giveUp, DURATION_FIX_TIMEOUT_MS)
       element.currentTime = UNKNOWN_DURATION_SEEK
     }
   }
 
   function toggle() {
     const element = audio.current
-    if (!element || failed) return
+    if (!element || disabled) return
     if (!element.paused) {
       element.pause()
       return
     }
-    if (fixing.current) {
-      fixing.current = false
-      element.currentTime = 0
-    }
     claimPlayback(element)
-    element.play().catch(() => setPlaying(false))
+    element.play().catch(() => {
+      setPlaying(false)
+      setProgressing(false)
+    })
   }
 
   function seekTo(next: number) {
     const element = audio.current
-    if (!element || !total) return
+    if (!element || !total || disabled) return
     const time = Math.min(total, Math.max(0, next))
-    fixing.current = false
     element.currentTime = time
     setCurrent(time)
   }
@@ -307,32 +360,64 @@ function VoicePlayer({
       <div className="flex min-w-0 items-center gap-3 py-0.5">
         <audio
           ref={audio}
-          src={src || undefined}
+          src={src && !unsupported ? src : undefined}
           preload="metadata"
           onLoadedMetadata={readDuration}
           onDurationChange={readDuration}
-          onTimeUpdate={(event) => {
-            if (!fixing.current) setCurrent(event.currentTarget.currentTime)
-          }}
+          onCanPlay={readDuration}
+          onTimeUpdate={(event) => sync(event.currentTarget)}
           onPlay={(event) => {
             claimPlayback(event.currentTarget)
             setPlaying(true)
           }}
-          onPause={() => setPlaying(false)}
-          onEnded={(event) => {
+          onPlaying={() => setProgressing(true)}
+          onWaiting={() => setProgressing(false)}
+          onStalled={() => setProgressing(false)}
+          onPause={() => {
             setPlaying(false)
-            event.currentTarget.currentTime = 0
-            setCurrent(0)
-            releasePlayback(event.currentTarget)
+            setProgressing(false)
           }}
-          onError={() => {
-            setPlaying(false)
-            onLoadError?.()
+          onEnded={(event) => stop(event.currentTarget)}
+          onError={(event) => {
+            const element = event.currentTarget
+            const code = element.error?.code
+            stop(element)
+            if (code === MediaError.MEDIA_ERR_DECODE || cannotPlay(contentType)) giveUp()
+            else onLoadError?.()
           }}
           className="hidden"
         />
         {leading ??
-          (failed ? (
+          (unsupported ? (
+            onDownload ? (
+              <button
+                type="button"
+                onClick={onDownload}
+                disabled={downloading}
+                aria-label={t("download")}
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 active:scale-[.94] disabled:opacity-60",
+                  out ? "bg-bubble-out-foreground/20" : "bg-foreground/10",
+                )}
+              >
+                {downloading ? (
+                  <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <Download aria-hidden className="size-4" />
+                )}
+              </button>
+            ) : (
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-full",
+                  out ? "bg-bubble-out-foreground/20" : "bg-foreground/10",
+                )}
+              >
+                <VolumeX className="size-4" />
+              </span>
+            )
+          ) : failed ? (
             <button
               type="button"
               onClick={onRetry}
@@ -365,9 +450,9 @@ function VoicePlayer({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div
             role="slider"
-            tabIndex={total && !failed ? 0 : -1}
+            tabIndex={total && !disabled ? 0 : -1}
             aria-label={t("seek")}
-            aria-disabled={!total || failed}
+            aria-disabled={!total || disabled}
             aria-valuemin={0}
             aria-valuemax={Math.round(total ?? 0)}
             aria-valuenow={Math.round(current)}
@@ -376,7 +461,7 @@ function VoicePlayer({
             onKeyDown={onWaveKey}
             className={cn(
               "flex h-7 min-w-0 items-center justify-between gap-[2px] rounded-sm",
-              total && !failed ? "cursor-pointer" : "cursor-default",
+              total && !disabled ? "cursor-pointer" : "cursor-default",
               !out && "text-brand-text",
             )}
           >
@@ -393,9 +478,13 @@ function VoicePlayer({
             ))}
           </div>
           <div className={cn("flex min-w-0 items-center justify-between gap-2 text-xs", muted)}>
-            <span dir="ltr" className="tabular-nums">
-              {failed ? t("loadFailed") : formatDuration(shown)}
-            </span>
+            {unsupported ? (
+              <span className="min-w-0">{t("unsupported")}</span>
+            ) : (
+              <span dir="ltr" className="tabular-nums">
+                {failed ? t("loadFailed") : formatDuration(shown)}
+              </span>
+            )}
             {meta && <span className="-mt-1.5 shrink-0">{meta}</span>}
           </div>
         </div>
@@ -415,7 +504,9 @@ export function AttachmentVoice({
   out: boolean
   meta: ReactNode
 }) {
+  const t = useTranslations("chat")
   const queryClient = useQueryClient()
+  const download = useAttachmentDownload(message)
   const src = fileUrl(attachment.url) ?? ""
   const [refreshedFor, setRefreshedFor] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -440,10 +531,17 @@ export function AttachmentVoice({
       key={`${src}#${attempt}`}
       id={message.id}
       src={src}
+      contentType={attachment.contentType}
       out={out}
       meta={message.content ? null : meta}
       failed={failed === src}
       onLoadError={onLoadError}
+      onDownload={() => {
+        void download.start().then((ok) => {
+          if (ok === false) toast.error(t("downloadFailed"))
+        })
+      }}
+      downloading={download.state === "busy"}
       onRetry={() => {
         setFailed(null)
         setRefreshedFor(null)
@@ -481,6 +579,7 @@ export function LocalAttachment({
       <VoicePlayer
         id={message.id}
         src={attachment.url}
+        contentType={attachment.contentType}
         out
         meta={message.content ? null : meta}
         leading={ring("size-9") ?? undefined}
