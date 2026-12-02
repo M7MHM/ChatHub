@@ -222,6 +222,8 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form
+      // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+      suppressHydrationWarning
       noValidate
       onSubmit={(event) => {
         event.preventDefault()

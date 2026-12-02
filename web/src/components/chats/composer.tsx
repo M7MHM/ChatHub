@@ -312,6 +312,8 @@ export function Composer({
 
   return (
     <form
+      // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+      suppressHydrationWarning
       onSubmit={(event) => {
         event.preventDefault()
         send()
