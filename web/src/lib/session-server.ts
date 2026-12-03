@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, USER_COOKIE } from "@/lib/session-cookies";
 import type { AuthResponse, ProblemDetails, Session, UserSummary } from "@/types/api";
@@ -55,11 +56,21 @@ export function rejectCrossSite(request: Request): Response | null {
   return problem(403, "Session.CrossSite", "Cross-site session requests are not allowed.");
 }
 
+export function clientIp(request: Request): string | null {
+  const first = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return first && isIP(first) ? first : null;
+}
+
+export interface BackendCall {
+  body?: unknown;
+  accessToken?: string;
+  clientIp?: string | null;
+  timeoutMs?: number;
+}
+
 export async function postBackend(
   path: string,
-  body?: unknown,
-  accessToken?: string,
-  timeoutMs?: number,
+  { body, accessToken, clientIp, timeoutMs }: BackendCall = {},
 ): Promise<Response | null> {
   const base = process.env.BACKEND_URL;
   if (!base) throw new Error("BACKEND_URL is not set.");
@@ -67,6 +78,7 @@ export async function postBackend(
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (clientIp) headers["X-Forwarded-For"] = clientIp;
 
   try {
     return await fetch(new URL(path, base), {
@@ -139,8 +151,12 @@ export function sessionResponse(session: Session | AuthResponse): Response {
   return Response.json(body, { headers: noStore });
 }
 
-export async function startSession(backendPath: string, body?: unknown, accessToken?: string): Promise<Response> {
-  const response = await postBackend(backendPath, body, accessToken);
+export async function startSession(
+  request: Request,
+  backendPath: string,
+  { body, accessToken }: Pick<BackendCall, "body" | "accessToken"> = {},
+): Promise<Response> {
+  const response = await postBackend(backendPath, { body, accessToken, clientIp: clientIp(request) });
   if (!response) return backendUnavailable();
   if (!response.ok) return passThrough(response);
 

@@ -4,5 +4,5 @@ export async function POST(request: Request) {
   const blocked = rejectCrossSite(request);
   if (blocked) return blocked;
 
-  return startSession("/api/auth/guest");
+  return startSession(request, "/api/auth/guest");
 }

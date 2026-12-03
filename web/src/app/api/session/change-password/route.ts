@@ -8,9 +8,8 @@ export async function POST(request: Request) {
   if (!accessToken) return problem(401, "Session.None", "There is no active session.");
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  return startSession(
-    "/api/auth/change-password",
-    { currentPassword: body?.currentPassword, newPassword: body?.newPassword },
+  return startSession(request, "/api/auth/change-password", {
+    body: { currentPassword: body?.currentPassword, newPassword: body?.newPassword },
     accessToken,
-  );
+  });
 }

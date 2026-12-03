@@ -151,7 +151,10 @@ services:
       Jwt__Secret: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
       FileStorage__SigningKey: ${FILE_SIGNING_KEY:?set FILE_SIGNING_KEY in .env.prod}
       Https__RedirectEnabled: "false"
+      # X-Forwarded-For is trusted only from Caddy and from the web container (its session routes call the API
+      # directly and pass the browser's IP on). Both have fixed addresses on the edge network.
       ForwardedHeaders__KnownProxies__0: ${EDGE_PROXY_IP:-172.31.0.2}
+      ForwardedHeaders__KnownProxies__1: ${WEB_PROXY_IP:-172.31.0.3}
       Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:?set FRONTEND_ORIGIN in .env.prod}
       Cors__AllowedOrigins__1: ${FRONTEND_EXTRA_ORIGIN:-}
       App__PublicApiBaseUrl: https://${CHATHUB_HOST:?set CHATHUB_HOST in .env.prod}
@@ -251,6 +254,34 @@ services:
         limits:
           cpus: "0.25"
           memory: 160M
+    logging: *logging
+
+  web:
+    image: ${CHATHUB_IMAGE_PREFIX:-ghcr.io/m7mhm}/chathub-web:${CHATHUB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      BACKEND_URL: http://chathub-api:8080
+      NODE_OPTIONS: --max-old-space-size=160
+    networks:
+      edge:
+        # A fixed address so the API can trust exactly this container's X-Forwarded-For. It must lie inside
+        # EDGE_SUBNET but outside EDGE_IP_RANGE (deploy/edge/.env), so Docker never hands it to another container.
+        # Only one web container can hold it, so deploys replace it in place instead of rolling.
+        ipv4_address: ${WEB_PROXY_IP:-172.31.0.3}
+        aliases: [chathub-web]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
     logging: *logging
 
 networks:

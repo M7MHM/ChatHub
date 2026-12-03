@@ -5,5 +5,7 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  return startSession("/api/auth/login", { identifier: body?.identifier, password: body?.password });
+  return startSession(request, "/api/auth/login", {
+    body: { identifier: body?.identifier, password: body?.password },
+  });
 }

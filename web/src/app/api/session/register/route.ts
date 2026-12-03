@@ -5,11 +5,13 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  return startSession("/api/auth/register", {
-    displayName: body?.displayName,
-    username: body?.username,
-    email: body?.email,
-    phoneNumber: body?.phoneNumber,
-    password: body?.password,
+  return startSession(request, "/api/auth/register", {
+    body: {
+      displayName: body?.displayName,
+      username: body?.username,
+      email: body?.email,
+      phoneNumber: body?.phoneNumber,
+      password: body?.password,
+    },
   });
 }

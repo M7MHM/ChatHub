@@ -12,6 +12,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/edge/.env}
       EDGE_LOCAL_CERTS: ${EDGE_LOCAL_CERTS:-}
       CHATHUB_HOST: ${CHATHUB_HOST:?set CHATHUB_HOST in deploy/edge/.env}
+      CHATHUB_WEB_HOST: ${CHATHUB_WEB_HOST:?set CHATHUB_WEB_HOST in deploy/edge/.env}
       CHATHUB_DOCS_PUBLIC: ${CHATHUB_DOCS_PUBLIC:-false}
       PARKING_HOST: ${PARKING_HOST:-}
     volumes:
