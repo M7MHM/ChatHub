@@ -15,8 +15,7 @@
     "continueAsGuest": "Continue as guest",
     "identifier": {
       "label": "Email, phone or username",
-      "placeholder": "you@example.com",
-      "hint": "For example <ltr>{username}</ltr> or <ltr>{phone}</ltr>"
+      "placeholder": "you@example.com"
     },
     "password": {
       "label": "Password",
@@ -126,7 +125,6 @@
       "generic": "Something went wrong. Please try again."
     },
     "placeholder": {
-      "comingSoon": "This page is coming soon.",
       "backToLogin": "Back to sign in"
     },
     "art": {
@@ -351,8 +349,6 @@
     }
   },
   "chat": {
-    "today": "Today",
-    "search": "Search",
     "send": "Send",
     "status": {
       "sending": "Sending",
@@ -410,6 +406,8 @@
       "position": "{current} of {total}",
       "retry": "Retry loading the voice message",
       "loadFailed": "Couldn't load",
+      "unsupported": "Can't play this voice note on this device",
+      "download": "Download voice note",
       "errors": {
         "unsupported": "This browser can't record audio.",
         "insecure": "Voice messages need a secure (HTTPS) connection.",
@@ -642,26 +640,5 @@
   },
   "realtime": {
     "connecting": "Connecting…"
-  },
-  "preview": {
-    "subtitle": "Style preview (temporary)",
-    "sections": {
-      "buttons": "Buttons",
-      "input": "Input",
-      "settings": "Settings card",
-      "chat": "Chat"
-    },
-    "variants": {
-      "default": "Default",
-      "ghost": "Ghost",
-      "outline": "Outline",
-      "destructive": "Destructive"
-    },
-    "messages": {
-      "m1": "Hey! Is the new build on staging yet?",
-      "m2": "The chat list feels a lot faster.",
-      "m3": "Yes, it went out an hour ago.",
-      "m4": "Try the theme button at the top. Dark is the default now."
-    }
   }
 }

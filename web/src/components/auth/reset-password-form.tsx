@@ -91,7 +91,13 @@ export function ResetPasswordForm() {
 
   return (
     <AuthCard title={t("title")} subtitle={t("subtitle")}>
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form
+        // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+        suppressHydrationWarning
+        noValidate
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+      >
         <div className="flex flex-col gap-2">
           <label htmlFor="new-password" className={labelClass}>
             {t("new")}

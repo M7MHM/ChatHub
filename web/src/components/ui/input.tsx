@@ -4,6 +4,8 @@ import { cn } from "cn"
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
+      // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+      suppressHydrationWarning
       type={type}
       data-slot="input"
       className={cn(

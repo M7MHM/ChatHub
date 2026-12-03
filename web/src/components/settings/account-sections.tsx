@@ -222,6 +222,8 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form
+      // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+      suppressHydrationWarning
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
@@ -324,7 +326,7 @@ export function DeleteAccountRow() {
       return
     }
     leaveNotice("accountDeleted")
-    await logout().catch(() => undefined)
+    await logout()
     router.replace("/login")
   }
 

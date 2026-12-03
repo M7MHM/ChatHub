@@ -71,7 +71,13 @@ export function ForgotPasswordForm() {
 
   return (
     <AuthCard title={tAuth("forgotTitle")} subtitle={t("subtitle")}>
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form
+        // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+        suppressHydrationWarning
+        noValidate
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+      >
         <div className="flex flex-col gap-2">
           <label htmlFor="email" className={labelClass}>
             {t("email")}

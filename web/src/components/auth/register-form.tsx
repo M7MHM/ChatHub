@@ -215,7 +215,13 @@ export function RegisterForm() {
 
   return (
     <AuthCard title={t("register.title")} subtitle={t("register.subtitle")}>
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form
+        // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+        suppressHydrationWarning
+        noValidate
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+      >
         <Field id="display-name" label={t("register.displayName")} error={message("displayName")}>
           <div className="relative">
             <UserRound aria-hidden className={iconClass} />

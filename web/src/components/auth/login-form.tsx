@@ -65,7 +65,13 @@ export function LoginForm() {
 
   return (
     <AuthCard title={t("login.title")} subtitle={t("login.subtitle")}>
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form
+        // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+        suppressHydrationWarning
+        noValidate
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+      >
         <div className="flex flex-col gap-2">
           <label htmlFor="identifier" className={labelClass}>
             {t("identifier.label")}

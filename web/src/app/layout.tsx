@@ -51,8 +51,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: localeScript }} />
-        <script dangerouslySetInnerHTML={{ __html: preferencesScript }} />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: localeScript }} />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: preferencesScript }} />
       </head>
       <body>
         <ThemeProvider>

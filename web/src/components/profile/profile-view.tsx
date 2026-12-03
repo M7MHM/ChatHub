@@ -175,6 +175,8 @@ function DetailsForm({ me }: { me: MeResponse }) {
   return (
     <SettingsSection title={t("details.title")}>
       <form
+        // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+        suppressHydrationWarning
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
@@ -281,6 +283,8 @@ function UsernameEditor({ me, onClose }: { me: MeResponse; onClose: () => void }
 
   return (
     <form
+      // Chrome on iOS autofill adds a __gcruniqueid attribute before React hydrates.
+      suppressHydrationWarning
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
