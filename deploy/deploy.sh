@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Zero-downtime deploy of one image tag: pull, migrate, replace the API replicas one at a time, replace the worker.
+# Deploy of one image tag: pull, migrate, replace the API replicas one at a time (zero downtime), replace the worker,
+# then replace the web container in place (Caddy holds requests for the few seconds it restarts).
 # Usage: deploy/deploy.sh [--skip-migrations] [--no-prune] <tag>      (docs/DEPLOYMENT.md#deploying)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -37,10 +38,15 @@ drain_seconds=$(env_value DRAIN_SECONDS 5)
 health_timeout=$(env_value HEALTH_TIMEOUT 180)
 edge_container=$(env_value EDGE_CONTAINER edge-caddy-1)
 api_image="$prefix/chathub-api:$tag"
+web_host=$(env_value CHATHUB_WEB_HOST)
+frontend_origin=$(env_value FRONTEND_ORIGIN)
 started=$SECONDS
 
 [[ $(docker inspect -f '{{.State.Running}}' "$edge_container" 2>/dev/null) == true ]] ||
     die "the edge proxy '$edge_container' is not running; start deploy/edge first"
+[[ -n $web_host ]] || die "set CHATHUB_WEB_HOST in $ENV_FILE (the web app's hostname)"
+[[ $frontend_origin == "https://$web_host" ]] ||
+    log "WARNING: FRONTEND_ORIGIN is '$frontend_origin' but CHATHUB_WEB_HOST is '$web_host'; CORS and email links use FRONTEND_ORIGIN"
 
 health() { docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$1" 2>/dev/null || echo gone; }
 name_of() { docker inspect -f '{{.Name}}' "$1" | sed 's#^/##'; }
@@ -106,10 +112,10 @@ retire() {
     log "removed $name"
 }
 
-log "deploying $tag: $api_image, $replicas API replica(s)"
+log "deploying $tag: $api_image, $replicas API replica(s), web app for $web_host"
 
 log "pulling images"
-compose pull --quiet migrator notifications-migrator api notifications
+compose pull --quiet migrator notifications-migrator api notifications web
 target_image=$(docker image inspect -f '{{.Id}}' "$api_image")
 fingerprint=$(CHATHUB_CONFIG_FINGERPRINT='' compose config api | grep -vE '^[[:space:]]+(replicas|chathub\.config-fingerprint):' | sha256sum | cut -c1-16)
 export CHATHUB_CONFIG_FINGERPRINT=$fingerprint
@@ -156,6 +162,14 @@ sync_upstreams
 log "updating the notification worker"
 compose up -d --no-deps notifications >/dev/null 2>&1
 wait_healthy "$(compose ps -q notifications)" || die "the notification worker is not healthy: deploy/compose.sh logs notifications"
+
+log "updating the web app (replaced in place only when its image or settings changed)"
+compose up -d --no-deps web >/dev/null 2>&1 || die "the web container did not start: deploy/compose.sh logs web"
+if ! wait_healthy "$(compose ps -q web)"; then
+    log "the web container did not become healthy; its last log lines:"
+    docker logs --tail 40 "$(compose ps -q web)" >&2 || true
+    die "the web app is down; fix it or roll back: deploy/rollback.sh"
+fi
 
 current=$(cat "$STATE_DIR/current_tag" 2>/dev/null || true)
 if [[ $current != "$tag" ]]; then

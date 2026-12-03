@@ -74,6 +74,31 @@
 	}
 }
 
+# The Next.js frontend. One container with a fixed address (WEB_PROXY_IP in .env.prod); deploy/deploy.sh replaces it in
+# place, and lb_try_duration holds requests for the few seconds the new container needs to start instead of failing.
+{$CHATHUB_WEB_HOST} {
+	import hardening
+	import access_log
+
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy chathub-web:3000 {
+		lb_try_duration 15s
+		lb_try_interval 250ms
+
+		transport http {
+			dial_timeout 2s
+			response_header_timeout 60s
+			keepalive 90s
+		}
+
+		header_down -Server
+		header_down -X-Powered-By
+	}
+}
+
 # ParkingService: uncomment, set PARKING_HOST in deploy/edge/.env, and attach its API to the "edge" network with the
 # alias parking-api (see docs/DEPLOYMENT.md#adding-parkingservice).
 #

@@ -1,8 +1,8 @@
 # Deploying ChatHub
 
-ChatHub runs on one small DigitalOcean droplet next to another project (ParkingService), behind a shared Caddy proxy that terminates HTTPS. The frontend (Next.js) is on Vercel and talks to the API over HTTPS and WebSockets. Images come from GHCR, built by [CI](CI.md). Email goes through Brevo's SMTP relay.
+ChatHub runs on one small DigitalOcean droplet next to another project (ParkingService), behind a shared Caddy proxy that terminates HTTPS. The frontend (Next.js) runs on the same droplet as a container and has its own hostname; the browser loads it from the web host and calls the API host over HTTPS and WebSockets. Images come from GHCR, built by [CI](CI.md). Email goes through Brevo's SMTP relay.
 
-Everything here was rehearsed locally with the production compose file, the real deploy scripts and k6 load ([Local rehearsal](#local-rehearsal)); nothing has been deployed to a real server yet.
+The backend was rehearsed locally with the production compose file, the real deploy scripts and k6 load ([Local rehearsal](#local-rehearsal)); the web container was added afterwards and has not been rehearsed that way yet. Nothing has been deployed to a real server yet.
 
 - [Architecture](#architecture)
 - [Memory budget](#memory-budget)
@@ -11,7 +11,7 @@ Everything here was rehearsed locally with the production compose file, the real
 - [Brevo (email)](#brevo-email)
 - [Images: GHCR access](#images-ghcr-access)
 - [First deploy](#first-deploy)
-- [Frontend on Vercel](#frontend-on-vercel)
+- [Frontend](#frontend)
 - [Deploying and rolling back](#deploying)
 - [Migrations: expand and contract](#migrations-expand-and-contract)
 - [Continuous deployment](#continuous-deployment)
@@ -24,20 +24,25 @@ Everything here was rehearsed locally with the production compose file, the real
 ## Architecture
 
 ```text
- browser (Vercel frontend)                               Brevo SMTP relay
-        │ HTTPS + WebSocket (wss://<host>/hubs/chat)            ▲ 587 STARTTLS
-        ▼                                                       │
+ browser                                                                     Brevo SMTP relay
+   │ https://<CHATHUB_WEB_HOST>   (pages, /api/session/* BFF routes)                ▲ 587 STARTTLS
+   │ https://<CHATHUB_HOST>       (/api/*, wss://…/hubs/chat)                       │
+   ▼                                                                                │
  ┌─ edge (deploy/edge) ───────────┐   network "edge"   ┌─ chathub-prod (docker-compose.prod.yml) ──────────────┐
- │ Caddy :80 :443  172.31.0.2     │──────────────────▶│ api ×1..2 ──┬── postgres (chathub, chathub_notifications)│
- │ TLS, HSTS, zstd/gzip, logs     │  upstream list     │  (alias     ├── redis (cache, backplane, presence)       │
- │ ParkingService site (later)    │  written by        │  chathub-api)└── rabbitmq ── notifications worker ───────┘
- └────────────────────────────────┘  deploy/deploy.sh  └──── network "backend" (internal, no internet) ───────────┘
+ │ Caddy :80 :443  172.31.0.2     │──────────────────▶│ web 172.31.0.3 (alias chathub-web) ──┐ BFF calls,      │
+ │ TLS, HSTS, zstd/gzip, logs     │  web: chathub-web  │                                      ▼ X-Forwarded-For │
+ │ two site blocks (web + api)    │  api: upstream list│ api ×1..2 ──┬── postgres (chathub, chathub_notifications)│
+ │ ParkingService site (later)    │  written by        │  (alias     ├── redis (cache, backplane, presence)       │
+ └────────────────────────────────┘  deploy/deploy.sh  │  chathub-api)└── rabbitmq ── notifications worker ───────┘
+                                                       └──── network "backend" (internal, no internet) ───────────┘
 ```
 
 - **Only Caddy publishes ports** (80, 443/tcp, 443/udp). PostgreSQL, Redis, RabbitMQ and the API are on the internal `backend` network, which has no route to the internet; the worker also joins an `egress` network to reach Brevo. Nothing else is reachable from outside.
-- **Caddy proxies straight to the API replicas.** The nginx container of the dev stack is not used in production; it would only add a hop. Load balancing is `least_conn` without sticky sessions, which is correct because SignalR state lives in Redis (backplane and connection tracker, see [PERFORMANCE.md](PERFORMANCE.md)) and the frontend connects with WebSockets and `skipNegotiation` ([Frontend on Vercel](#frontend-on-vercel)).
+- **Caddy proxies straight to the API replicas.** The nginx container of the dev stack is not used in production; it would only add a hop. Load balancing is `least_conn` without sticky sessions, which is correct because SignalR state lives in Redis (backplane and connection tracker, see [PERFORMANCE.md](PERFORMANCE.md)) and the frontend connects with WebSockets and `skipNegotiation` ([Frontend](#frontend)).
+- **The web container** (Next.js standalone, `web/Dockerfile`) is on the `edge` network only, with the fixed address `WEB_PROXY_IP` (default 172.31.0.3) and the alias `chathub-web`. Caddy serves `CHATHUB_WEB_HOST` from it. Its server-side session routes (`/api/session/*`: login, guest, register, refresh, logout, change password) call the API directly at `http://chathub-api:8080`, keep the tokens in httpOnly cookies, and never return the refresh token to the browser. Everything else the browser calls on the API host itself.
 - **Why an explicit upstream list instead of Docker DNS.** Caddy can discover replicas through Docker DNS (`dynamic a`), but its active health checks [do not run for dynamic upstreams](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), and Docker only drops a container from DNS once it has stopped. A replica could therefore not be taken out of rotation *before* it stops, so requests in flight to it during a deploy could fail. Instead `deploy/deploy.sh` writes the names of the healthy replicas to `deploy/edge/upstreams/chathub.caddy` and reloads Caddy gracefully (in-flight requests finish, WebSockets are kept for up to an hour). Static upstreams also get active health checks (`/health/live` every 10 s). In the rehearsal this gave 0 failed requests during every rolling deploy.
-- **Real client IPs.** Caddy has a fixed address on the edge network (`EDGE_PROXY_IP`, default 172.31.0.2), outside the range Docker hands out. The API trusts `X-Forwarded-For` only from that address, and Caddy drops any `X-Forwarded-*` a client sends. So the per-IP rate limits see the real client and cannot be bypassed with a forged header (rehearsed: 260 logins with rotating forged `X-Forwarded-For` were still limited). The limits are kept per API replica in memory, so with 2 replicas a client effectively gets up to twice the configured limit.
+- **Real client IPs.** Caddy has a fixed address on the edge network (`EDGE_PROXY_IP`, default 172.31.0.2), outside the range Docker hands out. Caddy drops any `X-Forwarded-*` a client sends and sets `X-Forwarded-For` to the real client. The API trusts `X-Forwarded-For` from exactly two addresses: Caddy's, and the web container's (`WEB_PROXY_IP`, default 172.31.0.3, also outside that range). The web container's session routes take the first entry of the `X-Forwarded-For` Caddy gave them, check that it is an IP address, and send it on to the API, so logins and refreshes through the web app are rate limited per real client instead of all sharing the web container's address. Nothing else on the shared `edge` network is trusted: another project's container gets an address from the dynamic range, and its `X-Forwarded-For` is ignored. So the per-IP rate limits see the real client and cannot be bypassed with a forged header (rehearsed for Caddy: 260 logins with rotating forged `X-Forwarded-For` were still limited). The limits are kept per API replica in memory, so with 2 replicas a client effectively gets up to twice the configured limit.
+- **Trade-off of the fixed web address.** Only one container can hold `WEB_PROXY_IP`, so the web app cannot be rolled like the API (start the new one, then stop the old one). `deploy.sh` replaces it in place: the old container stops, the new one starts on the same address, and Caddy's `lb_try_duration 15s` holds incoming requests until it answers. A Next.js standalone server starts in a second or two, so visitors see a short delay, not an error; requests that were already inside the old container when it stopped can fail, and if the new container does not become healthy the web app stays down until you fix it or roll back. A whole subnet (`KnownNetworks`) would allow rolling deploys, but would trust every container on the shared network.
 - **What Caddy does not expose:** `/health/ready` and `/health` (they would reveal dependency status), and `/openapi/*` and `/scalar` unless `CHATHUB_DOCS_PUBLIC=true` in `deploy/edge/.env` *and* `OpenApi__Enabled` (`CHATHUB_DOCS_PUBLIC=true` in `.env.prod`). `/health/live` stays public for uptime monitors.
 - **Access logs** go to Caddy's stdout as JSON, with the query string removed (`?access_token=` of WebSocket connections, verification and unsubscribe tokens) and without the Referer header. Authorization and Cookie headers are redacted by Caddy by default.
 - **Secrets** live only in `.env.prod` (mode 600) and `deploy/edge/.env`. The compose file contains `${...}` references only. The migrators read their connection string from an environment variable, not a command-line argument, so it does not appear in `ps` on the host.
@@ -55,10 +60,11 @@ Measured locally under the production compose file (Docker Desktop, 2026-11-25),
 | rabbitmq | 256 MiB | 134 MiB | 137 MiB | memory alarm at 160 MiB; with the management plugin |
 | redis | 64 MiB | 9 MiB | 12 MiB | `maxmemory 32mb`, `volatile-lru` |
 | migrators | 256 MiB | – | 20 MiB | run for a few seconds per deploy |
-| **ChatHub, 1 API replica** | 1,088 MiB | **~490 MiB** | **~680 MiB** | +~145 MiB while a deploy runs a second replica |
-| **ChatHub, 2 API replicas** | 1,344 MiB | ~620 MiB | ~845 MiB | +~145 MiB during a deploy |
+| web (Next.js) | 256 MiB | ~90 MiB* | ~140 MiB* | *estimate, not measured yet; V8 heap capped at 160 MB (`NODE_OPTIONS`) |
+| **ChatHub, 1 API replica** | 1,344 MiB | **~580 MiB** | **~820 MiB** | +~145 MiB while a deploy runs a second replica |
+| **ChatHub, 2 API replicas** | 1,600 MiB | ~710 MiB | ~985 MiB | +~145 MiB during a deploy |
 
-On a 2 GB droplet about 1.9 GiB is usable, and Ubuntu with Docker and containerd needs roughly 300 MiB (an estimate, not measured on a droplet). That leaves for ParkingService about **900 MiB with 1 API replica**, or about 750 MiB with 2, under load and outside deploys. The 2 GB swap file only absorbs short peaks.
+The web row is a typical figure for a Next.js standalone server of this size, not a measurement; replace it with `docker stats` numbers from the droplet after the first week. On a 2 GB droplet about 1.9 GiB is usable, and Ubuntu with Docker and containerd needs roughly 300 MiB (an estimate, not measured on a droplet). That leaves for ParkingService about **750 MiB with 1 API replica**, or about 600 MiB with 2, under load and outside deploys. The 2 GB swap file only absorbs short peaks.
 
 **Default: 1 API replica (`API_REPLICAS=1`).** A second replica on a 1-vCPU droplet adds no CPU capacity (both share the same core); it only covers a crashed replica, and zero-downtime deploys do not need it because `deploy.sh` starts the new replica before it stops the old one. Set `API_REPLICAS=2` if ParkingService turns out to be small. The limits add up to more than the usage on purpose: they cap a runaway container instead of reserving memory. CPU numbers from the laptop do not transfer to a droplet; the rehearsal showed the API replicas reaching their 0.9-CPU limit at 20 iterations/s while a new replica was warming up, so expect latency to rise around deploys under heavy traffic.
 
@@ -118,15 +124,15 @@ If the droplet has IPv6 and you publish an AAAA record, enable IPv6 in Docker (`
 
 ## DNS
 
-The API needs a hostname that points at the droplet, so that Caddy can get a Let's Encrypt certificate. Any of these works; set the same name as `CHATHUB_HOST` in `deploy/edge/.env` and `.env.prod`:
+ChatHub needs **two** hostnames that point at the droplet, so that Caddy can get a Let's Encrypt certificate for each: one for the web app (`CHATHUB_WEB_HOST`) and one for the API (`CHATHUB_HOST`). Set both in `deploy/edge/.env` and `.env.prod`.
 
 | Option | How | Notes |
 |---|---|---|
-| **DuckDNS** (free) | Sign in at duckdns.org, create `chathub-api`, set its IPv4 to the droplet's address | `chathub-api.duckdns.org`. The droplet's IP is static, so no update cron is needed. |
-| **sslip.io** (free, no account) | Nothing to register: `203-0-113-10.sslip.io` resolves to `203.0.113.10` | The name changes if the IP changes. |
-| **Your own domain** | An `A` record `api.example.com` → droplet IP | Needed for good email deliverability (see Brevo). Move to it any time: change `CHATHUB_HOST` in both env files, `deploy/compose.sh up -d` and restart the edge. |
+| **DuckDNS** (free, recommended) | Sign in at duckdns.org, create two subdomains, e.g. `chathub` (web) and `chathub-api` (API), and set the IPv4 of **both** to the droplet's address | `chathub.duckdns.org` and `chathub-api.duckdns.org`. The droplet's IP is static, so no update cron is needed. A free account has up to five subdomains. |
+| **sslip.io** (free, no account) | Nothing to register: `203-0-113-10.sslip.io` and `web.203-0-113-10.sslip.io` both resolve to `203.0.113.10` | The names change if the IP changes. |
+| **Your own domain** | `A` records `chat.example.com` and `api.chat.example.com` → droplet IP | Needed for good email deliverability (see Brevo). Moving later means changing both env files, rebuilding the web image (CI variable `CHATHUB_PUBLIC_API_URL`) and redeploying. |
 
-Check with `dig +short <host>` before starting Caddy. Let's Encrypt validates over port 80 or 443, so both must be open.
+Check both names with `dig +short <host>` before starting Caddy; each must print the droplet's IP. Let's Encrypt validates over port 80 or 443, so both must be open.
 
 ## Brevo (email)
 
@@ -137,12 +143,22 @@ Check with `dig +short <host>` before starting Caddy. Let's Encrypt validates ov
 
 ## Images: GHCR access
 
-CI pushes `ghcr.io/<owner>/chathub-{api,migrator,notifications,notifications-migrator,seeder}` tagged with the short commit SHA and `latest` ([CI.md](CI.md#job-docker)). The server pulls them in one of two ways:
+CI pushes `ghcr.io/<owner>/chathub-{api,migrator,notifications,notifications-migrator,seeder,web}` tagged with the short commit SHA and `latest` ([CI.md](CI.md#job-docker)). The server pulls them in one of two ways:
 
 - **Public packages (simplest):** on GitHub, your profile → *Packages* → each `chathub-*` package → *Package settings* → *Change visibility* → *Public*. The images contain no secrets.
 - **Private packages:** create a classic personal access token with only `read:packages`, then on the server as `deploy`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
 
 ## First deploy
+
+Checklist before the first `deploy.sh`:
+
+- [ ] **DuckDNS:** two subdomains (web and API) created, both pointing at the droplet's IPv4 ([DNS](#dns)).
+- [ ] **DNS check:** `dig +short <CHATHUB_WEB_HOST>` and `dig +short <CHATHUB_HOST>` both print the droplet's IP.
+- [ ] **GitHub variable:** `CHATHUB_PUBLIC_API_URL` = `https://<CHATHUB_HOST>` set, and a CI run on `main` after that has pushed all six images, `chathub-web` included ([Frontend](#frontend)).
+- [ ] **Brevo:** sender verified and an SMTP key generated ([Brevo](#brevo-email)).
+- [ ] **Secrets:** `JWT_SECRET`, `FILE_SIGNING_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` generated into `.env.prod` (mode 600), plus the SMTP values.
+- [ ] **Hostnames:** `CHATHUB_HOST` and `CHATHUB_WEB_HOST` identical in `deploy/edge/.env` and `.env.prod`; `FRONTEND_ORIGIN=https://<CHATHUB_WEB_HOST>`.
+- [ ] **GHCR:** packages public, or the server logged in to `ghcr.io` ([Images](#images-ghcr-access)).
 
 ```bash
 sudo install -d -o deploy -g deploy /opt/chathub
@@ -150,56 +166,57 @@ sudo install -d -o deploy -g deploy -m 700 /var/backups/chathub
 git clone https://github.com/M7MHM/ChatHub.git /opt/chathub && cd /opt/chathub
 
 # 1. Edge proxy (once per server; ParkingService shares it)
-cp deploy/edge/.env.example deploy/edge/.env && nano deploy/edge/.env      # ACME_EMAIL, CHATHUB_HOST
+cp deploy/edge/.env.example deploy/edge/.env && nano deploy/edge/.env      # ACME_EMAIL, CHATHUB_HOST, CHATHUB_WEB_HOST
 docker compose -f deploy/edge/compose.yml --env-file deploy/edge/.env up -d
-docker logs -f edge-caddy-1          # wait for "certificate obtained successfully" for your host, then Ctrl+C
+docker logs -f edge-caddy-1          # wait for "certificate obtained successfully" for both hosts, then Ctrl+C
 
 # 2. ChatHub settings
 cp .env.prod.example .env.prod && chmod 600 .env.prod && nano .env.prod
-#    generate the four secrets as described in the file; set CHATHUB_HOST, FRONTEND_ORIGIN, the SMTP values
+#    generate the four secrets as described in the file; set CHATHUB_HOST, CHATHUB_WEB_HOST,
+#    FRONTEND_ORIGIN=https://<CHATHUB_WEB_HOST>, the SMTP values
 
 # 3. Deploy a tag: the short SHA of a green CI run on main (Actions → CI → the run → docker jobs)
 bash deploy/deploy.sh 3f9c2ab
 ```
 
-`deploy.sh` pulls the images, starts PostgreSQL, Redis and RabbitMQ, runs both migrators, starts the API replicas one at a time and adds each to Caddy once healthy, then starts the worker. Then check from your laptop:
+`deploy.sh` pulls the images, starts PostgreSQL, Redis and RabbitMQ, runs both migrators, starts the API replicas one at a time and adds each to Caddy once healthy, then starts the worker and the web app. Then check from your laptop:
 
 ```bash
-curl -sS https://<host>/health/live                  # Healthy
-curl -sS -o /dev/null -w '%{http_code}\n' https://<host>/health/ready   # 404 (not public)
-curl -sSI http://<host>/health/live | head -n 3      # 308 redirect to https
+curl -sS https://<CHATHUB_HOST>/health/live                  # Healthy
+curl -sS -o /dev/null -w '%{http_code}\n' https://<CHATHUB_HOST>/health/ready   # 404 (not public)
+curl -sSI http://<CHATHUB_HOST>/health/live | head -n 3      # 308 redirect to https
+curl -sS https://<CHATHUB_WEB_HOST>/api/health               # ok
+curl -sSI https://<CHATHUB_WEB_HOST>/login | head -n 1       # HTTP/2 200
 ```
 
-Register through the frontend and check that the verification email arrives. Finally install the backup timer ([Backups](#backups)).
+Open `https://<CHATHUB_WEB_HOST>`, register with a real inbox and check that the verification email arrives and its link works; then sign out and in again. Finally install the backup timer ([Backups](#backups)).
 
 Scripts are run with `bash deploy/<script>.sh`, so they do not need the executable bit. To call them as `deploy/deploy.sh`, run `chmod +x deploy/*.sh` once.
 
-## Frontend on Vercel
+## Frontend
 
-Set these in the Vercel project (*Settings → Environment Variables*); the names are examples, use whatever your Next.js code reads:
+The Next.js app in `web/` runs as the `web` service of `docker-compose.prod.yml`, from the image `ghcr.io/<owner>/chathub-web:<tag>`, deployed together with the backend by `deploy.sh`. Caddy serves it at `https://<CHATHUB_WEB_HOST>`.
 
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_API_URL` | `https://<CHATHUB_HOST>` (requests go to `/api/...`) |
-| `NEXT_PUBLIC_HUB_URL` | `https://<CHATHUB_HOST>/hubs/chat` |
+| Setting | Where | Value |
+|---|---|---|
+| `CHATHUB_PUBLIC_API_URL` | **GitHub repository variable** (*Settings → Secrets and variables → Actions → Variables → New repository variable*) | `https://<CHATHUB_HOST>`, no trailing slash. CI passes it to the image build as `NEXT_PUBLIC_API_URL`, which Next.js inlines into the browser bundle: the browser calls `/api/...` and `wss://…/hubs/chat` on this host. Pushes to `main` fail until it is set. |
+| `CHATHUB_WEB_HOST` | `deploy/edge/.env` and `.env.prod` | The web app's hostname, e.g. `chathub.duckdns.org` |
+| `FRONTEND_ORIGIN` | `.env.prod` | `https://<CHATHUB_WEB_HOST>`, exactly as the browser sends it (scheme and host, no path or trailing slash). It is the origin CORS allows, and links in digest and password-reset emails open it. `deploy.sh` warns when it does not match `CHATHUB_WEB_HOST`. |
+| `BACKEND_URL` | set in `docker-compose.prod.yml` | `http://chathub-api:8080`: the session routes reach the API over the `edge` network, not through Caddy |
+| `NODE_ENV` | set in the image and the compose file | `production`, so the session cookies are `Secure` |
 
-The API must allow the frontend's origin: `FRONTEND_ORIGIN=https://<app>.vercel.app` in `.env.prod`, exactly as the browser sends it (scheme and host, no path or trailing slash). Preview deployments have other origins (`https://<app>-git-<branch>-<team>.vercel.app`); add one as `FRONTEND_EXTRA_ORIGIN` if you need it, then apply it with `bash deploy/deploy.sh "$(cat deploy/.state/current_tag)"`. Links in digest emails open `FRONTEND_ORIGIN`.
+Because the API URL is baked into the image, changing `CHATHUB_HOST` needs a new CI run with the new variable, then a deploy of that tag. A second allowed origin (a custom domain for the web app) goes into `FRONTEND_EXTRA_ORIGIN`; apply it with `bash deploy/deploy.sh "$(cat deploy/.state/current_tag)"`.
 
-The SignalR client must connect with WebSockets and skip negotiation, because negotiate and connect can reach different replicas and there are no sticky sessions:
+The SignalR client already connects with WebSockets and `skipNegotiation` (`web/src/lib/realtime.ts`), which the setup needs because negotiate and connect can reach different replicas and there are no sticky sessions. During a deploy the replica a client is connected to stops; the socket closes (code 1006) and the client reconnects within about a second (rehearsed), then refetches the conversation list and open messages. The access token travels in the `access_token` query parameter of the WebSocket URL; Caddy removes query strings from its logs.
 
-```ts
-const connection = new HubConnectionBuilder()
-  .withUrl(process.env.NEXT_PUBLIC_HUB_URL!, {
-    accessTokenFactory: () => getAccessToken(),
-    skipNegotiation: true,
-    transport: HttpTransportType.WebSockets,
-  })
-  .withAutomaticReconnect()
-  .build();
-connection.onreconnected(() => refetchOpenConversation());
+Build and try the image locally (no server needed):
+
+```bash
+docker build --build-arg NEXT_PUBLIC_API_URL=http://localhost:8080 -t chathub-web web
+docker run --rm -p 3000:3000 -e BACKEND_URL=http://host.docker.internal:8080 chathub-web
 ```
 
-During a deploy the replica a client is connected to stops; the socket closes (code 1006) and `withAutomaticReconnect` reconnects within about a second (rehearsed). An event sent in that second can be missed, so refetch the open conversation in `onreconnected`. The access token travels in the `access_token` query parameter of the WebSocket URL; Caddy removes query strings from its logs.
+Browsers accept the `Secure` session cookies on `http://localhost`, so signing in works there; on any other plain-HTTP address it does not. Use `npm run dev` for day-to-day work.
 
 ## Deploying
 
@@ -214,12 +231,13 @@ bash deploy/compose.sh ps                    # docker compose with .env.prod and
 What `deploy.sh <tag>` does, in order (it is safe to run again; a second run with the same tag changes nothing):
 
 1. Takes a lock (`deploy/.state/deploy.lock`) so two deploys cannot overlap, and checks that the edge proxy runs.
-2. Pulls the four images of the tag. A missing tag stops here, before anything changed.
+2. Pulls the five images of the tag (`migrator`, `notifications-migrator`, `api`, `notifications`, `web`). A missing tag stops here, before anything changed; tags built before the web image existed cannot be deployed or rolled back to.
 3. Starts PostgreSQL, Redis and RabbitMQ if they are not running and waits until they are healthy.
 4. Runs the `migrator` and `notifications-migrator` containers (unless `--skip-migrations`).
 5. For each API container on an older image or older settings (a fingerprint of the API's resolved compose configuration, stored as a container label): starts one new container, waits for its health check (`/health/ready`), adds it to Caddy, removes the old one from Caddy, waits `DRAIN_SECONDS` (5) for requests in flight, stops it gracefully (30 s) and removes it. If a new container does not become healthy within `HEALTH_TIMEOUT` (180 s), it is removed and the deploy stops; the old containers keep serving.
 6. Recreates the notification worker on the new image (a few seconds without a consumer; events wait in RabbitMQ).
-7. Records the tag in `deploy/.state/` (`current_tag`, `previous_tag`, `history`, and `tag.env`, which `deploy/compose.sh` uses), then removes local images of tags other than the current and the previous one.
+7. Replaces the web container in place when its image or settings changed (it has a fixed address, so it cannot run twice; Caddy holds requests while it restarts, see [Architecture](#architecture)) and waits for its health check (`/api/health`). If it does not become healthy the deploy stops with its log lines, and the web app is down until you fix it or run `rollback.sh`.
+8. Records the tag in `deploy/.state/` (`current_tag`, `previous_tag`, `history`, and `tag.env`, which `deploy/compose.sh` uses), then removes local images of tags other than the current and the previous one.
 
 A deploy took 80–90 s in the rehearsal (2 replicas). Rolling back runs the same steps with `--skip-migrations`.
 
@@ -290,7 +308,7 @@ bash deploy/deploy.sh "$(cat deploy/.state/current_tag)"   # starts api and the 
 | Task | Command |
 |---|---|
 | Status and health of every container | `bash deploy/compose.sh ps` |
-| API / worker logs | `bash deploy/compose.sh logs -f --tail 100 api` (or `notifications`) |
+| API / worker / web logs | `bash deploy/compose.sh logs -f --tail 100 api` (or `notifications`, `web`) |
 | Access log | `docker logs -f edge-caddy-1` |
 | Public liveness | `curl https://<host>/health/live` |
 | Readiness with details (worker) | `bash deploy/compose.sh exec notifications bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3; cat <&3'` |
@@ -337,7 +355,10 @@ Also adjustable through the `Guest__*` and `Bot__*` variables (see `.env.example
 | 502 / 503 from Caddy | `bash deploy/compose.sh ps` (is an API container healthy?), `cat deploy/edge/upstreams/chathub.caddy` | `bash deploy/deploy.sh "$(cat deploy/.state/current_tag)"` re-creates missing replicas and rewrites the upstream list. |
 | Deploy stops with "did not become healthy" | The API log lines printed by `deploy.sh` | Fix the cause (configuration, a migration); the old version is still serving. |
 | CORS errors in the browser | `FRONTEND_ORIGIN` vs. the exact origin in the browser's error | Correct `.env.prod`, then `bash deploy/deploy.sh "$(cat deploy/.state/current_tag)"`. |
-| SignalR fails to connect or keeps reconnecting | Browser console; the client must use `skipNegotiation` + WebSockets | See [Frontend on Vercel](#frontend-on-vercel). |
+| SignalR fails to connect or keeps reconnecting | Browser console; the client must use `skipNegotiation` + WebSockets | See [Frontend](#frontend). |
+| Web app: 502 after 15 s, or the deploy stops at "web container did not become healthy" | `bash deploy/compose.sh ps web`, `bash deploy/compose.sh logs --tail 100 web` | A crash at start is usually a wrong `BACKEND_URL` or an image built without `CHATHUB_PUBLIC_API_URL`; fix and redeploy, or `bash deploy/rollback.sh`. |
+| Web app loads but every API call fails (network/CORS errors) | The browser's network tab: which host does it call? | The image was built for another API host: set `CHATHUB_PUBLIC_API_URL`, let CI rebuild, deploy the new tag. Or `FRONTEND_ORIGIN` does not match `https://<CHATHUB_WEB_HOST>`. |
+| Every user gets 429 on login at once | `docker inspect` the web container's IP vs. `WEB_PROXY_IP` | The API only takes the client IP from `WEB_PROXY_IP`; if the web container has another address, all logins count against that one address. |
 | Emails not sent | Worker log; readiness `sending` check (quota, backlog); Brevo dashboard → Transactional → Logs | Wrong SMTP key or unverified sender; daily limit reached; recipient on a reserved domain. |
 | Containers restarting, `OOMKilled: true` in `docker inspect` | `docker stats`, `dmesg -T \| grep -i oom`, `free -m` | Lower `API_REPLICAS`, check ParkingService's usage, raise the limit of the container that hits it. |
 | `too many clients already` from PostgreSQL | `POSTGRES_MAX_CONNECTIONS` vs. the pool budget in `.env.prod` | Keep `(API_REPLICAS + 1) × DB_MAX_POOL_SIZE + 10` below it. |

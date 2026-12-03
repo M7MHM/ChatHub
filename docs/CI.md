@@ -4,15 +4,19 @@ ChatHub uses GitHub Actions. The workflow is [`.github/workflows/ci.yml`](../.gi
 
 ## When it runs
 
-| Event | `test` | `docker` |
-|---|---|---|
-| Pull request to `main` | yes | builds all images, pushes nothing |
-| Push to `main` (a merge) | yes | builds and pushes all images to GHCR |
-| Manual run (*Actions → CI → Run workflow*) | yes | pushes only when run on `main` |
+| Event | `test` | `web` | `docker`, `docker (web)` |
+|---|---|---|---|
+| Pull request to `main` | yes | yes | builds all images, pushes nothing |
+| Push to `main` (a merge) | yes | yes | builds and pushes all images to GHCR |
+| Manual run (*Actions → CI → Run workflow*) | yes | yes | pushes only when run on `main` |
 
 One run per branch or pull request at a time. A new commit on a pull request cancels the run that is still going; runs on `main` queue instead, so every merge gets its images.
 
-The workflow token is read-only (`contents: read`). Only the `docker` job also gets `packages: write`, which it needs to push to GHCR.
+The workflow token is read-only (`contents: read`). Only the `docker` jobs also get `packages: write`, which they need to push to GHCR.
+
+## Job `web`
+
+Checks the Next.js frontend in `web/`, independently of `test` (it is not a required check unless you add it). Node 22 with the npm cache keyed on `web/package-lock.json`, then `npm ci`, `npm run lint` and `npm run build`. The build uses the repository variable `CHATHUB_PUBLIC_API_URL` as `NEXT_PUBLIC_API_URL`, or a placeholder when it is not set; the value only matters for the image.
 
 ## Job `test`
 
@@ -49,6 +53,8 @@ Needs `test`, so no image is built from a commit whose tests failed. One matrix 
 | `seeder` | `ghcr.io/<owner>/chathub-seeder` | The data seeder / notification backfill tool |
 
 `<owner>` is the repository owner in lower case (GHCR rejects upper case), so for `M7MHM/ChatHub` it is `m7mhm`.
+
+The web app is built by a separate job, `docker (web)`, from [`web/Dockerfile`](../web/Dockerfile) with `web/` as the context. It needs both `test` and `web`, pushes `ghcr.io/<owner>/chathub-web` with the same tags, and bakes the API's public URL into the browser bundle from the **repository variable `CHATHUB_PUBLIC_API_URL`** (*Settings → Secrets and variables → Actions → Variables*, for example `https://chathub-api.duckdns.org`, no trailing slash). On `main` the job fails if the variable is missing, because an image built for the wrong API host would not work. Changing the API host therefore needs a new CI run.
 
 - Builds use Buildx with the GitHub Actions cache, one cache scope per target, so an unchanged layer such as `dotnet restore` is not rebuilt.
 - Pull requests only build, to prove every image still builds; nothing is pushed and no registry login happens.

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import {
   backendUnavailable,
   clearSession,
+  clientIp,
   passThrough,
   postBackend,
   problem,
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     return problem(401, "Session.None", "There is no active session.");
   }
 
-  const response = await postBackend("/api/auth/refresh", { refreshToken });
+  const response = await postBackend("/api/auth/refresh", { body: { refreshToken }, clientIp: clientIp(request) });
   if (!response) return backendUnavailable();
   if (response.status === 429 || response.status >= 500) return passThrough(response);
   if (!response.ok) {
